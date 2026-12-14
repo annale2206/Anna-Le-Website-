@@ -16,9 +16,17 @@
 // SETUP (once): Vercel dashboard → your project → Storage → Create → Blob →
 // connect it to this project. That adds BLOB_READ_WRITE_TOKEN automatically.
 // To see the files: Vercel dashboard → Storage → your Blob store → Browser.
+//
+// GALLERY COLLECTION (Dec 2026): when identity-machine-gallery.html saves a
+// film it also sends collection: true. Each saved part (and the visitor's
+// words) is then added to a list in Upstash Redis (same KV_REST_API_URL /
+// TOKEN as the stats), and collection.html reads that list:
+//   GET /api/archive → { films: [ { day, id, t, pair, words, state, people:{ a:[urls], b:[urls] } } ] }
+// The list only grows; nothing is ever deleted from Blob by this route.
 // ─────────────────────────────────────────────────────────────────────────
 
 import { put } from '@vercel/blob';
+import { Redis } from '@upstash/redis';
 import { hasValidToken } from './_auth.js';
 import { cleanVisitorWords } from './_words.js';
 
@@ -30,14 +38,56 @@ const FOLDER = 'identity-machine/videos';
 const FROM_REPLICATE = /^https:\/\/([a-z0-9-]+\.)*replicate\.delivery\//i;
 const MAX_BYTES = 60 * 1024 * 1024;
 
+const COLLECTION = 'im:collection';
+const redis = (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN)
+  ? new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN })
+  : null;
+async function addToCollection(entry) {
+  if (!redis) return;
+  try { await redis.rpush(COLLECTION, JSON.stringify(entry)); } catch (e) { /* the wall is optional */ }
+}
+
+// the saved films, one entry per visitor (or pair), oldest first
+async function listCollection() {
+  if (!redis) return { films: [], error: 'Upstash Redis is not connected' };
+  const raw = await redis.lrange(COLLECTION, 0, -1);
+  const byVisitor = new Map();
+  for (const x of raw || []) {
+    let e; try { e = typeof x === 'string' ? JSON.parse(x) : x; } catch (err) { continue; }
+    if (!e || !e.day || !e.id) continue;
+    const key = e.day + '/' + e.id;
+    let v = byVisitor.get(key);
+    if (!v) { v = { day: e.day, id: e.id, t: Number(e.t) || 0, pair: false, words: {}, state: {}, parts: { a: {}, b: {} } }; byVisitor.set(key, v); }
+    if (e.kind === 'video') {
+      const p = e.person === 'b' ? 'b' : 'a';
+      v.parts[p][Math.max(1, Number(e.part) || 1)] = e.url;
+      v.t = Math.max(v.t, Number(e.t) || 0);
+    } else if (e.kind === 'info') {
+      v.pair = !!e.pair; v.words = e.words || {}; v.state = e.state || {};
+    }
+  }
+  const inOrder = obj => Object.keys(obj).map(Number).sort((x, y) => x - y).map(n => obj[n]);
+  const films = [...byVisitor.values()]
+    .map(v => ({ day: v.day, id: v.id, t: v.t, pair: v.pair, words: v.words, state: v.state,
+                 people: { a: inOrder(v.parts.a), b: inOrder(v.parts.b) } }))
+    .filter(v => v.people.a.length || v.people.b.length)
+    .sort((x, y) => x.t - y.t);
+  return { films };
+}
+
 export default async function handler(req, res) {
   if (!hasValidToken(req)) return res.status(401).json({ error: 'locked' });
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST' });
+  if (req.method === 'GET') {
+    res.setHeader('Cache-Control', 'no-store');
+    try { return res.status(200).json({ ...(await listCollection()), now: Date.now() }); }
+    catch (err) { return res.status(200).json({ films: [], error: err.message }); }
+  }
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Use GET or POST' });
   if (!process.env.BLOB_READ_WRITE_TOKEN) {
     return res.status(200).json({ ok: false, error: 'Blob storage is not connected yet (see setup notes in api/archive.js)' });
   }
 
-  const { kind, visitorId, day, part, url, info, person } = req.body || {};
+  const { kind, visitorId, day, part, url, info, person, collection } = req.body || {};
   // visitor folder name like "1430-k3x9", day like "2026-10-07"
   if (!/^[0-9]{4}-[a-z0-9]{4,8}$/.test(String(visitorId)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(day))) {
     return res.status(400).json({ error: 'bad visitor id' });
@@ -57,6 +107,7 @@ export default async function handler(req, res) {
       const blob = await put(`${base}/${sub}part-${n}.mp4`, buf, {
         access: 'public', contentType: 'video/mp4', addRandomSuffix: false, allowOverwrite: true,
       });
+      if (collection) await addToCollection({ kind: 'video', day, id: visitorId, person: person === 'b' ? 'b' : 'a', part: n, url: blob.url, t: Date.now() });
       return res.status(200).json({ ok: true, url: blob.url });
     }
 
@@ -91,6 +142,13 @@ export default async function handler(req, res) {
       const blob = await put(`${base}/info.json`, JSON.stringify(record, null, 2), {
         access: 'public', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true,
       });
+      if (collection) {
+        await addToCollection(record.pair
+          ? { kind: 'info', day, id: visitorId, t: Date.now(), pair: true,
+              words: { a: record.a.words, b: record.b.words }, state: { a: record.a.state, b: record.b.state } }
+          : { kind: 'info', day, id: visitorId, t: Date.now(), pair: false,
+              words: { a: record.words }, state: { a: record.state } });
+      }
       return res.status(200).json({ ok: true, url: blob.url });
     }
 

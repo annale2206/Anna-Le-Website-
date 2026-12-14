@@ -465,7 +465,7 @@
     </div>
   </div>
   <div class="panel-sub intent-listen" id="intent-listen"></div>
-  <label class="consent"><input type="checkbox" id="archive-consent"> <span id="consent-text">save our films in the artist's archive</span></label>
+  <label class="consent"><input type="checkbox" id="archive-consent"> <span id="consent-text">show our films on the gallery wall and save them in the artist's archive</span></label>
   <div class="intent-actions">
     <button class="btn" id="intent-go">continue</button>
     <button class="btn-link" id="intent-skip">skip words</button>
@@ -778,7 +778,7 @@
     $('status-3').textContent = 'your film';
     $('scan-title').textContent = 'neural scan';
     $('intent-sub').textContent = 'write a few words for your portrait · pause and think as much as you like · your headband listens between your words';
-    $('consent-text').textContent = "save my film in the artist's archive";
+    $('consent-text').textContent = "show my film on the gallery wall and save it in the artist's archive";
     $('connect-a').textContent = 'connect muse';
     $('top-connect-a').textContent = 'connect muse';
     $('use-sim-btn').textContent = 'simulate signal';
@@ -2021,7 +2021,7 @@
     if(!archive.on) return;
     fetch('/api/archive', {
       method:'POST', headers: authHeaders({ 'Content-Type':'application/json' }),
-      body: JSON.stringify({ visitorId: archive.id, day: archive.day, ...body })
+      body: JSON.stringify({ visitorId: archive.id, day: archive.day, collection: true, ...body })   // collection: also show it on collection.html
     }).then(r=>r.json()).then(d=>{ if(!d.ok) console.warn('[archive]', d.error); }).catch(()=>{});
   }
 
@@ -2099,7 +2099,7 @@
                          eyesClosedAlpha: R[k].eyesClosedAlpha,
                          source: P[k].source === 'remote' ? 'muse (2nd device)' : P[k].source === 'muse' ? 'muse' : 'simulated',
                          parts:R[k].scenes.map(sc=>({ band:sc.band, change:sc.change })) });
-    saveToArchive({ kind:'info', info: SOLO ? { pair:false, gallery:'solo', a:info('a') } : { pair:true, a:info('a'), b:info('b'),
+    saveToArchive({ kind:'info', info: SOLO ? info('a') : { pair:true, a:info('a'), b:info('b'),
       sync:{ seconds:R.sync.seconds, fraction:R.sync.fraction, moments:R.sync.moments, peak:R.sync.peak, mean:R.sync.mean, level:R.shared.level } } });
     await showReading(R);
     if(sid !== session){ busy = false; return; }
