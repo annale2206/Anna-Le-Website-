@@ -145,6 +145,30 @@
     if(flash) setTimeout(() => { const b = $('count').querySelector('b'); if(b) b.className = ''; }, 4000);
   }
 
+  /* ---------- local copies ----------
+     Each film is downloaded once and kept on this computer (browser cache
+     storage, survives reloads), so replays don't use Vercel Blob data transfer
+     (Hobby plan: 10 GB a month). If anything goes wrong, the film streams
+     directly instead. */
+  const FILM_CACHE = 'persona-films-v1';
+  async function localUrl(url){
+    try{
+      if(!('caches' in window) || url.startsWith('blob:')) return url;
+      const c = await caches.open(FILM_CACHE);
+      let r = await c.match(url);
+      if(!r){
+        const net = await fetch(url, { mode:'cors' });
+        if(!net.ok) return url;
+        await c.put(url, net.clone());
+        r = net;
+      }
+      return URL.createObjectURL(await r.blob());
+    }catch(e){ return url; }
+  }
+  const forget = stage => stage.querySelectorAll('video').forEach(v => {
+    v.pause(); if(v.src.startsWith('blob:')) URL.revokeObjectURL(v.src);
+  });
+
   /* ---------- playback ---------- */
   let front = 0;   // which stage is showing
   function makeCell(url){
@@ -170,16 +194,16 @@
     return { stage, cells, ready };
   }
   async function playPart(urls, nearEnd){
-    const p = load(urls);
+    const p = load(await Promise.all(urls.map(localUrl)));
     const ok = (await p.ready).some(Boolean);
-    if(!ok){ p.stage.innerHTML = ''; return false; }
+    if(!ok){ forget(p.stage); p.stage.innerHTML = ''; return false; }
     p.cells.forEach(c => { c.vid.play().catch(()=>{}); c.back.play().catch(()=>{}); });
     // crossfade
     p.stage.classList.add('show');
     $('stage-' + front).classList.remove('show');
     const old = $('stage-' + front);
     front = 1 - front;
-    setTimeout(() => { if(!old.classList.contains('show')){ old.querySelectorAll('video').forEach(v => v.pause()); old.innerHTML = ''; } }, 1600);
+    setTimeout(() => { if(!old.classList.contains('show')){ forget(old); old.innerHTML = ''; } }, 1600);
     if(nearEnd){
       const v = p.cells[0].vid;
       const check = () => { if(v.duration && v.duration - v.currentTime < 1.3){ v.removeEventListener('timeupdate', check); nearEnd(); } };
