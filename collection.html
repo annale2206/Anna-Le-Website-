@@ -9,10 +9,12 @@
   Every visitor's film stays on screen and keeps playing. Each new visitor
   adds a film, and the screen rearranges as the collection grows:
     1 film → full screen · 2 → side by side · 3 → newest large + two stacked
-    4 → 2 × 2 · then 3 × 2, 3 × 3, 4 × 3, 4 × 4 (newest always top-left,
-    larger whenever the grid has room to spare)
-  Past the limit (16 by default) the newest stays, and older films take turns
-  in the other tiles, so everyone appears.
+    4 → 2 × 2 · then 3 × 2, 3 × 3, 4 × 3, 4 × 4, and it keeps growing
+    (5 × 3, 6 × 4, 7 × 4 …) for as many visitors as come. Every film stays.
+    Newest always top-left, larger whenever the grid has room to spare.
+  So the computer doesn't freeze, at most 16 films PLAY at the same moment:
+  the rest hold a still frame of their film and take turns playing.
+  The newest films always play.
 
   Films come from api/archive.js (list in Upstash Redis, files in Vercel Blob).
   Each film is downloaded once and kept on this computer, so replays don't use
@@ -20,7 +22,7 @@
 
     collection.html?code=0622      → open with either access code
     ?from=2026-12-18               → leave out films made before this day (e.g. test runs)
-    ?max=9                         → at most this many films on screen at once (1–16)
+    ?playing=24                    → how many films play at the same moment (default 16; ?playing=all for every one)
     ?words=0                       → hide the visitors' words
   Click once (or press F) to go fullscreen.
 -->
@@ -37,6 +39,9 @@
   .tile.in{ opacity:1; }
   .tile video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transition:opacity .5s ease; }
   .tile video.wait{ opacity:0; }
+  .tile canvas.still{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .6s ease; }
+  .tile.resting canvas.still{ opacity:1; }
+  .tile.resting video{ opacity:0; }
   .tile .cap{ position:absolute; left:0; right:0; bottom:0; padding:1.6em 1.1em .9em;
     background:linear-gradient(to top, rgba(5,7,8,.85), rgba(5,7,8,0)); font-size:var(--fs, 14px); }
   .tile .words{ font-family:'VT323', monospace; font-size:2.7em; line-height:1.02; color:var(--a); }
@@ -78,10 +83,10 @@
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const FROM = /^\d{4}-\d{2}-\d{2}$/.test(params.get('from') || '') ? params.get('from') : '';
-  const MAX = Math.min(16, Math.max(1, Number(params.get('max')) || 16));
+  const PLAY_MAX = params.get('playing') === 'all' ? Infinity : Math.max(1, Number(params.get('playing')) || 16);
   const SHOW_WORDS = params.get('words') !== '0';
   const POLL_MS = 20000;
-  const ROTATE_MS = 15000;      // more films than tiles: one tile changes film this often
+  const TURN_MS = 6000;         // more films than PLAY_MAX: which films play changes this often
 
   /* ---------- access code (same codes as the machine) ---------- */
   const TOKEN_KEY = 'im-collection-pass';
@@ -163,14 +168,8 @@
       const byKey = new Map(next.map(e => [e.key, e]));
       const added = next.filter(e => !entries.some(o => o.key === e.key));
       entries = next;
-      // films that went away (shouldn't happen) leave the screen
-      shown = shown.filter(k => byKey.has(k));
-      // new films go to the front (top-left); the last tile makes room if the screen is full
-      if(firstLoad) shown = next.slice(0, MAX).map(e => e.key);
-      else for(const e of added.slice().reverse()) shown.unshift(e.key);
-      // still room (e.g. after a film was removed): fill with films not on screen yet
-      for(const e of next){ if(shown.length >= MAX) break; if(!shown.includes(e.key)) shown.push(e.key); }
-      shown = shown.slice(0, MAX);
+      // every film stays on screen, newest first (top-left)
+      shown = next.map(e => e.key);
       render(firstLoad ? [] : added.map(e => e.key));
       showCount(entries.length, !firstLoad && added.length > 0);
       firstLoad = false;
@@ -181,6 +180,8 @@
   // number of films on screen → [columns, rows]
   const GRID = { 1:[1,1], 2:[2,1], 3:[2,2], 4:[2,2], 5:[3,2], 6:[3,2], 7:[3,3], 8:[3,3], 9:[3,3],
                  10:[4,3], 11:[4,3], 12:[4,3], 13:[4,4], 14:[4,4], 15:[4,4], 16:[4,4] };
+  // past 16: about as many columns as a 16:9 screen suggests, then enough rows
+  const gridFor = n => GRID[n] || (c => [c, Math.ceil(n / c)])(Math.ceil(Math.sqrt(n * 16 / 9)));
   function render(freshKeys){
     const grid = $('grid');
     const n = shown.length;
@@ -189,7 +190,7 @@
     // remove tiles that left the screen
     for(const [k, t] of tiles) if(!shown.includes(k)){ t.stop(); t.el.remove(); tiles.delete(k); }
     if(!n) return;
-    const [cols, rows] = GRID[n];
+    const [cols, rows] = gridFor(n);
     grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
     grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
     // spare cells make the newest films bigger: the newest takes 2×2 if 3 cells are spare,
@@ -209,17 +210,60 @@
       t.el.style.gridRow = `span ${rs}`;
       // caption size follows the tile size
       const share = Math.sqrt((cs / cols) * (rs / rows));
-      t.el.style.setProperty('--fs', `${Math.max(9, Math.min(17, 17 * share * 1.15))}px`);
+      t.el.style.setProperty('--fs', `${Math.max(6, Math.min(17, 17 * share * 1.15))}px`);
       if(freshKeys.includes(k)){ t.el.classList.add('fresh'); setTimeout(() => t.el.classList.remove('fresh'), 6000); }
     });
+    updatePlaying();
+  }
+
+  // which films play right now: all of them up to PLAY_MAX; past that the newest half
+  // always plays and the other places go round the older films in turn
+  let turn = 0;
+  function updatePlaying(){
+    const keys = shown;
+    let active;
+    if(keys.length <= PLAY_MAX) active = new Set(keys);
+    else {
+      const fixed = keys.slice(0, Math.ceil(PLAY_MAX / 2));
+      const rest = keys.slice(fixed.length), slots = PLAY_MAX - fixed.length;
+      active = new Set(fixed);
+      for(let i = 0; i < slots; i++) active.add(rest[(turn * slots + i) % rest.length]);
+    }
+    for(const [k, t] of tiles) t.setActive(active.has(k));
+  }
+  setInterval(() => { if(shown.length > PLAY_MAX){ turn++; updatePlaying(); } }, TURN_MS);
+
+  // a tile that has not played yet gets a still frame, one tile at a time (no rush of downloads)
+  const stillQueue = [];
+  let stillBusy = false;
+  async function nextStill(){
+    if(stillBusy) return;
+    const job = stillQueue.shift(); if(!job) return;
+    stillBusy = true;
+    try{ await job(); }catch(e){}
+    stillBusy = false;
+    nextStill();
   }
 
   function makeTile(e){
     const el = document.createElement('div');
     el.className = 'tile';
-    el.innerHTML = '<video muted playsinline class="wait"></video><div class="cap"><div class="words"></div><div class="meta"></div></div>';
-    const vid = el.querySelector('video');
-    let urls = e.urls, part = 0, stopped = false, current = null;
+    el.innerHTML = '<canvas class="still"></canvas><video muted playsinline class="wait"></video><div class="cap"><div class="words"></div><div class="meta"></div></div>';
+    const vid = el.querySelector('video'), still = el.querySelector('canvas');
+    let urls = e.urls, part = 0, stopped = false, current = null, active = null, hasStill = false;
+    // keep the current picture as a small still frame
+    const grab = () => {
+      if(!vid.videoWidth) return false;
+      still.width = 480; still.height = Math.round(480 * vid.videoHeight / vid.videoWidth);
+      still.getContext('2d').drawImage(vid, 0, 0, still.width, still.height);
+      hasStill = true; el.classList.add('in');
+      return true;
+    };
+    const unload = () => {
+      vid.pause(); vid.removeAttribute('src'); vid.load();
+      if(current && current.startsWith('blob:')) URL.revokeObjectURL(current);
+      current = null;
+    };
     const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
     const caption = x => {
       el.querySelector('.words').innerHTML = SHOW_WORDS && x.words ? `“${esc(x.words)}”` : '';
@@ -229,41 +273,51 @@
     };
     caption(e);
     async function play(){
-      if(stopped) return;
+      if(stopped || !active) return;
       const src = await localUrl(urls[part % urls.length]);
-      if(stopped){ if(src.startsWith('blob:')) URL.revokeObjectURL(src); return; }
+      if(stopped || !active){ if(src.startsWith('blob:')) URL.revokeObjectURL(src); return; }
       if(current && current.startsWith('blob:')) URL.revokeObjectURL(current);
       current = src;
       vid.loop = urls.length === 1;       // one part: loop it; several: play them in order
       vid.src = src;
       vid.play().catch(()=>{});
     }
-    vid.addEventListener('playing', () => { vid.classList.remove('wait'); el.classList.add('in'); });
+    vid.addEventListener('playing', () => { vid.classList.remove('wait'); el.classList.add('in'); el.classList.remove('resting'); });
     vid.addEventListener('ended', () => { part = (part + 1) % urls.length; play(); });
-    vid.addEventListener('error', () => setTimeout(() => { part = (part + 1) % urls.length; play(); }, 3000));
-    play();
+    vid.addEventListener('error', () => setTimeout(() => { if(active){ part = (part + 1) % urls.length; play(); } }, 3000));
+    // a still frame for a film that waits for its turn before it has ever played
+    const firstStill = () => new Promise(async done => {
+      if(stopped || active || hasStill) return done();
+      const src = await localUrl(urls[0]);
+      if(stopped || active){ if(src.startsWith('blob:')) URL.revokeObjectURL(src); return done(); }
+      current = src; vid.src = src;
+      const finish = () => { grab(); if(!active) unload(); el.classList.add('resting'); done(); };
+      vid.addEventListener('loadeddata', () => { vid.currentTime = Math.min(1, (vid.duration || 2) / 2); }, { once:true });
+      vid.addEventListener('seeked', finish, { once:true });
+      setTimeout(done, 10000);
+    });
     return {
       el,
+      setActive(on){
+        if(on === active) return;
+        active = on;
+        if(on){ play(); }
+        else {
+          if(grab()) el.classList.add('resting');
+          unload();
+          if(!hasStill){ stillQueue.push(firstStill); nextStill(); }
+        }
+      },
       update(x){
         caption(x);
         const grew = x.urls.length !== urls.length;
         urls = x.urls;
         if(grew) vid.loop = urls.length === 1;   // a later part arrived: play the parts in order from now on
       },
-      stop(){ stopped = true; vid.pause(); if(current && current.startsWith('blob:')) URL.revokeObjectURL(current); },
+      stop(){ stopped = true; unload(); },
     };
   }
 
-  // more films than tiles: every ROTATE_MS one tile (never the newest) shows a film that was off screen
-  setInterval(() => {
-    if(shown.length < MAX || shown.length < 2) return;
-    const off = entries.filter(e => !shown.includes(e.key));
-    if(!off.length) return;
-    const pos = 1 + Math.floor(Math.random() * (shown.length - 1));
-    const incoming = off[Math.floor(Math.random() * off.length)];
-    shown[pos] = incoming.key;
-    render([]);
-  }, ROTATE_MS);
 
   function showCount(n, flash){
     $('count').innerHTML = `<b class="${flash ? 'new' : ''}">${n}</b>${n === 1 ? 'film' : 'films'} in the collection`;
