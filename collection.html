@@ -24,6 +24,10 @@
     ?from=2026-12-18               → leave out films made before this day (e.g. test runs)
     ?playing=30                    → how many films play at the same moment (default 20; ?playing=all for every one)
     ?words=0                       → hide the visitors' words
+    ?side=left  /  ?side=right     → THREE SCREENS: left collection · kiosk in the middle · right collection.
+                                     Films take turns: 1st visitor left, 2nd right, 3rd left, 4th right…
+                                     Each side has its own grid (20 playing at once on each).
+                                     Without side=, one screen shows every film.
   Click once (or press F) to go fullscreen.
 -->
 <style>
@@ -85,6 +89,7 @@
   const FROM = /^\d{4}-\d{2}-\d{2}$/.test(params.get('from') || '') ? params.get('from') : '';
   const PLAY_MAX = params.get('playing') === 'all' ? Infinity : Math.max(1, Number(params.get('playing')) || 20);
   const SHOW_WORDS = params.get('words') !== '0';
+  const SIDE = ['left', 'right'].includes(params.get('side')) ? params.get('side') : '';
   const POLL_MS = 20000;
   const TURN_MS = 6000;         // more films than PLAY_MAX: which films play changes this often
 
@@ -164,14 +169,17 @@
       if(r.status === 401){ token = null; try{ localStorage.removeItem(TOKEN_KEY); }catch(e){} askCode(); return; }
       const d = await r.json();
       if(d.error) console.warn('[collection]', d.error);
-      const next = toEntries(d.films || []);
+      const all = toEntries(d.films || []);
+      // two collection screens: in the order the films were made, 1st → left, 2nd → right, 3rd → left…
+      const next = !SIDE ? all : all.slice().reverse()
+        .filter((e, i) => i % 2 === (SIDE === 'left' ? 0 : 1)).reverse();
       const byKey = new Map(next.map(e => [e.key, e]));
       const added = next.filter(e => !entries.some(o => o.key === e.key));
       entries = next;
       // every film stays on screen, newest first (top-left)
       shown = next.map(e => e.key);
       render(firstLoad ? [] : added.map(e => e.key));
-      showCount(entries.length, !firstLoad && added.length > 0);
+      showCount(all.length, !firstLoad && added.length > 0);    // the count is the whole collection, on both screens
       firstLoad = false;
     }catch(e){ console.warn('[collection]', e); }
   }
