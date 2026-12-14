@@ -8,6 +8,8 @@
 //
 // Optional Vercel environment variables:
 //   IM_ACCESS_CODE  the code visitors type (falls back to the current code)
+//   IM_SOLO_CODE    the gallery code for the one-visitor, one-headband version
+//                   (falls back to 0622)
 //   IM_SECRET       any long random text used to sign passes
 //                   (falls back to a value derived from REPLICATE_API_TOKEN)
 
@@ -17,6 +19,12 @@ const PASS_HOURS = 8;
 
 export function accessCode() {
   return String(process.env.IM_ACCESS_CODE || '8989');
+}
+
+// gallery version (identity-machine-gallery.html): this code opens the
+// one-visitor experience; accessCode() still opens the two-visitor one
+export function soloCode() {
+  return String(process.env.IM_SOLO_CODE || '0622');
 }
 
 function secret() {

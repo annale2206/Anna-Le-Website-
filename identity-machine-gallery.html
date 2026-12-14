@@ -1,0 +1,2459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>identity machine: gallery</title>
+<!--
+  GALLERY VERSION of identity-machine.html
+  access code 0622 → one visitor, one Muse headband (projector: projection-solo.html)
+  access code 8989 → the two-visitor machine, exactly as in identity-machine.html
+  (projectors: projection.html). The code is checked on the server (api/unlock.js),
+  which also tells this page which of the two it opened.
+-->
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=VT323&family=Space+Mono:wght@400;700&display=swap');
+
+  *{ margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body{
+    width:100%; height:100%; overflow:hidden;
+    background:#0a0d10;
+    font-family:'Space Mono', monospace;
+    color:#c8d4d8;
+    user-select:none;
+  }
+
+  body::before{
+    content:'';
+    position:fixed; inset:0;
+    background-image:
+      linear-gradient(rgba(67,224,201,.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(67,224,201,.05) 1px, transparent 1px);
+    background-size:40px 40px;
+    pointer-events:none;
+    z-index:0;
+  }
+
+  .screen{
+    position:fixed; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    opacity:0; pointer-events:none;
+    transition:opacity .5s ease;
+    z-index:1;
+  }
+  .screen.active{ opacity:1; pointer-events:auto; }
+
+  /* ---------- dashboard ---------- */
+  #dashboard{
+    position:fixed; top:0; left:0; right:0;
+    display:flex; justify-content:center; align-items:center; gap:60px;
+    padding:18px 20px;
+    background:#0d1114;
+    border-bottom:1px solid #1e2a2e;
+    z-index:20;
+    opacity:0; pointer-events:none;
+    transition:opacity .5s ease;
+  }
+  #dashboard.active{ opacity:1; pointer-events:auto; }
+  .stat{ text-align:center; }
+  .stat-label{ font-size:11px; letter-spacing:.15em; color:#5a6f75; text-transform:uppercase; }
+  .stat-value{ font-size:28px; color:#43e0c9; font-weight:700; letter-spacing:.05em; }
+
+  /* signal source badge (simulated / muse) */
+  #source-badge{
+    display:flex; align-items:center; gap:8px;
+    padding:6px 12px; border:1px solid #2a3a3f; border-radius:3px;
+    background:none; color:#8a9aa0;
+    font-family:'Space Mono', monospace; font-size:11px;
+    letter-spacing:.12em; text-transform:uppercase; cursor:pointer;
+  }
+  #source-badge .led-dot{ flex:none; }
+  /* connect the headbands right from the top bar, before the visit starts */
+  #muse-box{ display:flex; flex-direction:column; align-items:flex-end; gap:6px; position:relative; }
+  #muse-bar{ display:flex; gap:6px; }
+  .mini-btn{ padding:5px 10px; border:1px solid #43e0c9; border-radius:3px; background:none; color:#43e0c9;
+    font-family:'Space Mono', monospace; font-size:10px; letter-spacing:.12em; text-transform:uppercase; cursor:pointer; }
+  .mini-btn:hover{ background:#43e0c9; color:#0b0f10; }
+  #muse-log{ display:none; position:absolute; top:100%; right:0; margin-top:6px; width:440px; max-height:46vh; overflow:auto; z-index:50;
+    background:#05080a; border:1px solid #2a3a3f; padding:8px; font-size:10px; line-height:1.45; color:#9fb3b0; white-space:pre-wrap; text-align:left; }
+  body.muse-debug #muse-log{ display:block; }
+  #muse-msg{ max-width:320px; font-size:10px; line-height:1.4; letter-spacing:.06em; color:#8a9aa0; text-align:right; }
+
+  /* ---------- gate ---------- */
+  #gate{ flex-direction:column; gap:36px; }
+  .gate-label{ font-size:13px; letter-spacing:.3em; color:#5a6f75; text-transform:uppercase; }
+  .dots{ display:flex; gap:18px; }
+  .dot{
+    width:14px; height:14px; border-radius:2px;
+    border:1.5px solid #2a3a3f;
+    transition:background .15s ease, border-color .15s ease;
+  }
+  .dot.filled{ background:#43e0c9; border-color:#43e0c9; }
+  .dot.err{ background:#ff3d5a; border-color:#ff3d5a; }
+  .keypad{ display:grid; grid-template-columns:repeat(3, 64px); gap:14px; }
+  .key{
+    width:64px; height:64px; border-radius:4px;
+    background:#0d1114; border:1px solid #2a3a3f;
+    color:#8a9aa0; font-family:'Space Mono', monospace; font-size:22px;
+    cursor:pointer;
+  }
+  .key:active{ background:#141c20; border-color:#43e0c9; color:#43e0c9; }
+  .key.blank{ border:none; background:none; cursor:default; }
+  .key.blank:active{ background:none; border:none; }
+  @keyframes shake{
+    0%,100%{ transform:translateX(0); }
+    20%{ transform:translateX(-10px); }
+    40%{ transform:translateX(10px); }
+    60%{ transform:translateX(-6px); }
+    80%{ transform:translateX(6px); }
+  }
+  .dots.shake{ animation:shake .4s ease; }
+
+  /* ---------- lab modules ---------- */
+  /* one big stage at a time: 01 capture → 02 portrait → 03 video */
+  #floor{ flex-direction:column; gap:14px; padding:84px 16px 16px; }
+  .steps{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .step{
+    display:flex; align-items:center; gap:8px;
+    padding:6px 12px; border:1px solid #1e2a2e; border-radius:2px; background:none;
+    color:#3f4d52; font-family:'Space Mono', monospace; font-size:12px;
+    letter-spacing:.15em; text-transform:uppercase; cursor:default;
+    transition:color .3s ease, border-color .3s ease;
+  }
+  .step .stage-num{ background:#1e2a2e; color:#5a6f75; padding:1px 7px; border-radius:2px; font-weight:700; }
+  .step.reached{ color:#8a9aa0; cursor:pointer; }
+  .step.current{ color:#43e0c9; border-color:#43e0c9; }
+  .step.current .stage-num{ background:#43e0c9; color:#0a0d10; }
+  .module{ display:none; flex-direction:column; align-items:center; }
+  .module.current{ display:flex; animation:stage-in .6s ease; }
+  @keyframes stage-in{ from{ opacity:0; transform:scale(.985); } to{ opacity:1; transform:none; } }
+  .module .module-label{ display:none; }
+  .rig-screen img.ghost-portrait{ opacity:.35; filter:grayscale(.3) blur(1px); }
+  .module-label{
+    font-size:13px; letter-spacing:.15em; color:#43e0c9;
+    text-transform:uppercase; margin-bottom:10px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .module-label .stage-num{
+    background:#43e0c9; color:#0a0d10;
+    font-weight:700; padding:1px 7px; border-radius:2px; font-size:12px;
+  }
+  .rig{
+    position:relative;
+    width:min(90vw, calc((100vh - 230px) * 4 / 3)); aspect-ratio:4/3;
+    background:#0d1114; border:1px solid #1e2a2e;
+  }
+  .corner{ position:absolute; width:18px; height:18px; border-color:#43e0c9; z-index:6; pointer-events:none; }
+  .corner.tl{ top:-1px; left:-1px; border-top:2px solid; border-left:2px solid; }
+  .corner.tr{ top:-1px; right:-1px; border-top:2px solid; border-right:2px solid; }
+  .corner.bl{ bottom:-1px; left:-1px; border-bottom:2px solid; border-left:2px solid; }
+  .corner.br{ bottom:-1px; right:-1px; border-bottom:2px solid; border-right:2px solid; }
+
+  .rig-screen{ position:relative; width:100%; height:100%; overflow:hidden; background:#000; cursor:default; }
+  .rig-screen.tappable{ cursor:pointer; }
+  .rig video, .rig-screen img, .rig-screen canvas, .rig-screen video{
+    position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+  }
+  #video{ transform:scaleX(-1); }
+  .status-led{
+    display:flex; align-items:center; gap:8px;
+    margin-top:10px; font-size:12px; letter-spacing:.1em; color:#5a6f75;
+    text-transform:uppercase;
+  }
+  .led-dot{
+    width:7px; height:7px; border-radius:50%;
+    background:#2a3a3f;
+    transition:background .3s ease, box-shadow .3s ease;
+  }
+  .led-dot.on{ background:#43e0c9; box-shadow:0 0 6px #43e0c9; }
+  .led-dot.warn{ background:#f5b942; box-shadow:0 0 6px #f5b942; }
+  .led-dot.bad{ background:#ff3d5a; box-shadow:0 0 6px #ff3d5a; }
+  .led-dot.pulse{ animation:led-pulse 1s ease-in-out infinite; }
+  @keyframes led-pulse{ 0%,100%{ opacity:.35; } 50%{ opacity:1; } }
+
+  .reading-caption{
+    margin-top:6px; min-height:16px; max-width:min(90vw, 900px);
+    font-size:12px; letter-spacing:.08em; color:#8a9aa0; text-align:center;
+  }
+
+  .static-canvas{ position:absolute; inset:0; width:100%; height:100%; }
+
+  .ring{
+    position:absolute; z-index:2; top:50%; left:50%;
+    width:15%; aspect-ratio:1; transform:translate(-50%,-50%);
+    border-radius:50%; border:2px solid rgba(67,224,201,.6);
+    animation:pulse 2.4s ease-in-out infinite; pointer-events:none;
+  }
+  @keyframes pulse{
+    0%,100%{ transform:translate(-50%,-50%) scale(1); opacity:.5; }
+    50%{ transform:translate(-50%,-50%) scale(1.15); opacity:1; }
+  }
+
+  .rig-screen img.reveal, .rig-screen video.reveal{ opacity:0; animation:reveal 1.1s ease forwards; }
+  @keyframes reveal{
+    from{ opacity:0; filter:brightness(2) contrast(1.4); transform:scale(1.04); }
+    to{ opacity:1; filter:brightness(1) contrast(1); transform:scale(1); }
+  }
+  .glitch-bar{ position:absolute; z-index:3; }
+
+  /* ---------- neural scan screen ---------- */
+  .panel-screen{ flex-direction:column; gap:18px; padding:90px 20px 20px; background:rgba(10,13,16,.96); z-index:5; }
+  .panel-title{ font-size:14px; letter-spacing:.2em; color:#43e0c9; text-transform:uppercase; text-align:center; }
+  .panel-sub{ font-size:12px; letter-spacing:.12em; color:#5a6f75; text-transform:uppercase; text-align:center; }
+  .intent-listen{ min-height:1.4em; margin-top:10px; color:#43e0c9; opacity:.75; }
+  .scan-panel{
+    position:relative;
+    width:min(760px, 92vw);
+    background:#0d1114; border:1px solid #1e2a2e;
+    padding:16px;
+  }
+  #wave-canvas{ display:block; width:100%; height:200px; }
+  .sensors{ display:flex; justify-content:center; gap:22px; margin:10px 0 4px; }
+  .sensor{ display:flex; align-items:center; gap:6px; font-size:11px; letter-spacing:.1em; color:#8a9aa0; }
+  .bands{ display:grid; grid-template-columns:70px 1fr 48px; gap:6px 12px; align-items:center; margin-top:12px; }
+  .band-name{ font-size:11px; letter-spacing:.12em; color:#8a9aa0; text-transform:uppercase; }
+  .band-track{ position:relative; height:10px; background:#141c20; }
+  .band-fill{ position:absolute; left:0; top:0; bottom:0; width:0; background:#43e0c9; transition:width .15s linear; }
+  .band-ref{ position:absolute; top:-3px; bottom:-3px; width:2px; background:#ff3d5a; opacity:.8; }
+  .band-val{ font-size:11px; color:#5a6f75; text-align:right; }
+  .progress{ width:min(760px, 92vw); height:4px; background:#141c20; }
+  .progress-fill{ height:100%; width:0; background:#43e0c9; }
+  .scan-hint{ font-size:11px; color:#3f4d52; letter-spacing:.08em; text-align:center; min-height:14px; }
+
+  .connect-overlay{
+    position:absolute; inset:0; display:none;
+    flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    background:rgba(13,17,20,.95);
+  }
+  .connect-overlay.show{ display:flex; }
+  .connect-msg{ font-size:13px; color:#8a9aa0; text-align:center; max-width:440px; line-height:1.6; }
+
+  .btn{
+    padding:14px 40px;
+    background:#43e0c9; border:none; color:#0a0d10;
+    font-family:'Space Mono', monospace; font-size:14px; font-weight:700;
+    letter-spacing:.1em; text-transform:uppercase; cursor:pointer;
+  }
+  .btn:active{ background:#35b8a4; }
+  .btn-link{
+    background:none; border:none; color:#5a6f75;
+    font-family:'Space Mono', monospace; font-size:12px;
+    letter-spacing:.1em; text-decoration:underline; cursor:pointer;
+  }
+
+  /* ---------- reading result screen ---------- */
+  .reading-state{
+    font-family:'VT323', monospace; font-size:64px; line-height:1;
+    color:#43e0c9; letter-spacing:.06em; text-transform:uppercase; text-align:center;
+  }
+  .reading-meta{ font-size:12px; letter-spacing:.12em; color:#8a9aa0; text-transform:uppercase; text-align:center; }
+  .prompt-box{
+    width:min(640px, 92vw);
+    border:1px solid #1e2a2e; background:#0d1114;
+    padding:12px 16px;
+  }
+  .prompt-box-label{ font-size:10px; letter-spacing:.2em; color:#5a6f75; text-transform:uppercase; margin-bottom:6px; }
+  .prompt-box-text{ font-size:13px; line-height:1.6; color:#c8d4d8; }
+
+  /* ---------- visitor's own words ---------- */
+  .intent-box{ width:min(640px, 92vw); display:flex; flex-direction:column; gap:8px; }
+  #intent-input{
+    width:100%; min-height:96px; resize:none; box-sizing:border-box;
+    background:#0d1114; border:1px solid #1e2a2e; color:#e6eef0; outline:none;
+    font-family:'Space Mono', monospace; font-size:18px; line-height:1.5; padding:14px 16px;
+  }
+  #intent-input:focus{ border-color:#43e0c9; }
+  #intent-input::placeholder{ color:#3f4d52; }
+  .intent-count{ font-size:11px; color:#3f4d52; letter-spacing:.08em; text-align:right; }
+  .consent{ display:flex; align-items:center; gap:10px; font-size:12px; letter-spacing:.08em; color:#8a9aa0; cursor:pointer; }
+  .consent input{ width:18px; height:18px; accent-color:#43e0c9; }
+  .intent-actions{ display:flex; align-items:center; justify-content:center; gap:22px; }
+  .phase-tag{ font-size:11px; letter-spacing:.2em; color:#43e0c9; text-transform:uppercase; text-align:center; min-height:14px; }
+  #reading{ justify-content:flex-start; overflow-y:auto; gap:12px; }
+  .scene-list{ margin:0; padding-left:18px; font-size:12px; }
+  .scene-list li{ margin:2px 0; }
+  .rig-screen video.film-layer{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:1; }
+  /* landscape portraits and films fit whole inside the laptop halves (the projectors show them full) */
+  body.landscape .rig-screen img.reveal, body.landscape .rig-screen img.ghost-portrait,
+  body.landscape .rig-screen video.film-layer{ object-fit:contain; background:#000; }
+  .video-count{ position:absolute; z-index:4; right:10px; bottom:8px; font-size:11px; letter-spacing:.12em; color:#c8d4d8; background:rgba(10,13,16,.6); padding:2px 8px; }
+
+  #error-msg{
+    position:fixed; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    text-align:center; color:#ff3d5a; font-size:20px; letter-spacing:.03em;
+    background:rgba(10,13,16,.94);
+    opacity:0; pointer-events:none; transition:opacity .3s ease;
+    z-index:50; padding:40px;
+  }
+  #error-msg.show{ opacity:1; pointer-events:auto; }
+  #error-msg span{ max-width:520px; line-height:1.6; }
+
+  @media (max-width:900px){
+    #floor{ padding-top:130px; }
+    #dashboard{ flex-wrap:wrap; gap:18px; }
+    .panel-screen{ padding-top:150px; }
+  }
+
+  /* ================= two participants ================= */
+  /* split screens for portraits and films: A on the left, B on the right */
+  .half{ position:absolute; top:0; bottom:0; width:50%; overflow:hidden; background:#000; }
+  .half.a{ left:0; }
+  .half.b{ right:0; border-left:1px solid #1e2a2e; }
+  .half-tag{ position:absolute; z-index:5; top:8px; left:8px; font-size:11px; font-weight:700; letter-spacing:.12em; color:#0a0d10; background:var(--pc); padding:1px 8px; border-radius:2px; }
+  .half .video-count{ right:8px; }
+  .film-error{ position:absolute; z-index:6; left:8px; right:8px; bottom:8px; font-size:11px; line-height:1.5; color:#e6eef0; background:rgba(10,13,16,.85); border:1px solid #ff3d5a; padding:6px 8px; word-break:break-word; }
+
+  /* scan screen, two people */
+  .pair-cols{ display:grid; grid-template-columns:1fr 1fr; gap:22px; margin-top:8px; }
+  .pname{ font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--pc); margin-bottom:4px; }
+  .pcol .sensors{ justify-content:flex-start; gap:12px; margin:4px 0; }
+  .pcol .sensor{ font-size:10px; }
+  .pcol .bands{ grid-template-columns:52px 1fr 38px; gap:5px 8px; margin-top:6px; }
+  .pcol .band-fill{ background:var(--pc); }
+  .sync-row{ display:grid; grid-template-columns:52px 1fr 52px; gap:10px; align-items:center; margin-top:16px; }
+  .sync-label{ font-size:11px; letter-spacing:.18em; color:#8a9aa0; text-transform:uppercase; }
+  .sync-track{ position:relative; height:14px; background:#141c20; overflow:hidden; }
+  .sync-fill{ position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg,#43e0c9,#f5b942); transition:width .15s linear; }
+  .sync-mark{ position:absolute; top:-2px; bottom:-2px; width:2px; background:#e6eef0; opacity:.7; }
+  .sync-val{ font-size:12px; color:#c8d4d8; text-align:right; }
+  .sync-state{ text-align:center; margin-top:10px; font-size:12px; letter-spacing:.2em; text-transform:uppercase; color:#5a6f75; min-height:16px; transition:color .3s; }
+  .scan-panel.in-sync{ box-shadow:0 0 0 1px #f5b942, 0 0 34px rgba(245,185,66,.35); }
+  .scan-panel.in-sync .sync-state{ color:#f5b942; }
+  .connect-row{ display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+
+  /* words screen, two people */
+  .intent-pair{ display:grid; grid-template-columns:1fr 1fr; gap:18px; width:min(900px, 92vw); }
+  .intent-pair .intent-box{ width:auto; }
+  .intent-pair textarea{
+    width:100%; min-height:96px; resize:none;
+    background:#0d1114; border:1px solid #1e2a2e; color:#e6eef0; outline:none;
+    font-family:'Space Mono', monospace; font-size:16px; line-height:1.5; padding:12px 14px;
+  }
+  .intent-pair textarea:focus{ border-color:var(--pc); }
+  .intent-pair textarea::placeholder{ color:#3f4d52; }
+
+  /* reading screen, two people */
+  .pair-read{ display:grid; grid-template-columns:1fr 1fr; gap:18px; width:min(900px, 92vw); }
+  .pr{ border:1px solid #1e2a2e; background:#0d1114; padding:14px 16px; border-top:3px solid var(--pc); }
+  .pr .reading-state{ font-size:44px; color:var(--pc); text-align:left; }
+  .pr .reading-meta{ text-align:left; margin:4px 0 10px; }
+  .pr .pr-words{ font-size:13px; color:#e6eef0; margin-bottom:8px; }
+  .sync-summary{ font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:#f5b942; text-align:center; }
+  @media (max-width:700px){ .pair-cols, .intent-pair, .pair-read{ grid-template-columns:1fr; } }
+
+  /* ---------- gallery: one visitor (code 0622) ---------- */
+  body.solo .solo-hide{ display:none !important; }
+  body.solo .half.a{ width:100%; }
+  body.solo .half-tag{ display:none; }
+  body.solo .pname{ display:none; }
+  body.solo .pair-cols, body.solo .intent-pair, body.solo .pair-read{ grid-template-columns:1fr; width:min(560px, 92vw); margin-left:auto; margin-right:auto; }
+</style>
+</head>
+<body>
+
+<div id="dashboard">
+  <div class="stat">
+    <div class="stat-label">Participants</div>
+    <div class="stat-value" id="stat-participants">000</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Portraits Archived</div>
+    <div class="stat-value" id="stat-portraits">000</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Videos Generated</div>
+    <div class="stat-value" id="stat-videos">000</div>
+  </div>
+  <div id="muse-box">
+    <button id="source-badge"><span class="led-dot" id="source-led"></span><span id="source-text">signal</span></button>
+    <div id="muse-bar">
+      <button class="mini-btn" id="top-connect-a">connect A</button>
+      <button class="mini-btn solo-hide" id="top-connect-b">connect B</button>
+    </div>
+    <div id="muse-msg"></div>
+    <pre id="muse-log"></pre>
+  </div>
+</div>
+
+<!-- gate -->
+<div class="screen active" id="gate">
+  <div class="gate-label">access code required</div>
+  <div class="dots" id="dots">
+    <div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div>
+  </div>
+  <div class="keypad" id="keypad">
+    <button class="key" data-k="1">1</button>
+    <button class="key" data-k="2">2</button>
+    <button class="key" data-k="3">3</button>
+    <button class="key" data-k="4">4</button>
+    <button class="key" data-k="5">5</button>
+    <button class="key" data-k="6">6</button>
+    <button class="key" data-k="7">7</button>
+    <button class="key" data-k="8">8</button>
+    <button class="key" data-k="9">9</button>
+    <div class="key blank"></div>
+    <button class="key" data-k="0">0</button>
+    <button class="key" data-k="back">⌫</button>
+  </div>
+</div>
+
+<!-- lab floor -->
+<div class="screen" id="floor">
+  <div class="steps">
+    <button class="step" id="step-1" data-step="1"><span class="stage-num">01</span> subject capture</button>
+    <button class="step" id="step-2" data-step="2"><span class="stage-num">02</span> identity synthesis</button>
+    <button class="step" id="step-3" data-step="3"><span class="stage-num">03</span> motion generation</button>
+  </div>
+  <div class="module current" id="m1">
+    <div class="module-label"><span class="stage-num">01</span> subject capture</div>
+    <div class="rig">
+      <div class="corner tl"></div><div class="corner tr"></div>
+      <div class="corner bl"></div><div class="corner br"></div>
+      <div class="rig-screen tappable" id="capture-screen">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="ring"></div>
+      </div>
+    </div>
+    <div class="status-led"><div class="led-dot" id="led-1"></div> camera feed</div>
+    <div class="reading-caption" id="cap-1">participant A: tap the camera to take your photo</div>
+  </div>
+
+  <div class="module" id="m2">
+    <div class="module-label"><span class="stage-num">02</span> identity synthesis</div>
+    <div class="rig">
+      <div class="corner tl"></div><div class="corner tr"></div>
+      <div class="corner bl"></div><div class="corner br"></div>
+      <div class="rig-screen" id="studio-screen">
+        <div class="half a" id="half-2a" style="--pc:#43e0c9"><canvas class="static-canvas" id="static-2a"></canvas><span class="half-tag">A</span></div>
+        <div class="half b solo-hide" id="half-2b" style="--pc:#f5b942"><canvas class="static-canvas" id="static-2b"></canvas><span class="half-tag">B</span></div>
+      </div>
+    </div>
+    <div class="status-led"><div class="led-dot" id="led-2"></div> <span id="status-2">mirrored portraits</span></div>
+    <div class="reading-caption" id="cap-2"></div>
+  </div>
+
+  <div class="module" id="m3">
+    <div class="module-label"><span class="stage-num">03</span> motion generation</div>
+    <div class="rig">
+      <div class="corner tl"></div><div class="corner tr"></div>
+      <div class="corner bl"></div><div class="corner br"></div>
+      <div class="rig-screen tappable" id="video-screen">
+        <div class="half a" id="half-3a" style="--pc:#43e0c9"><canvas class="static-canvas" id="static-3a"></canvas><span class="half-tag">A</span></div>
+        <div class="half b solo-hide" id="half-3b" style="--pc:#f5b942"><canvas class="static-canvas" id="static-3b"></canvas><span class="half-tag">B</span></div>
+      </div>
+    </div>
+    <div class="status-led"><div class="led-dot" id="led-3"></div> <span id="status-3">mirrored films</span></div>
+    <div class="reading-caption" id="cap-3"></div>
+  </div>
+</div>
+
+<!-- both participants' own words, combined with their EEG readings -->
+<div class="screen panel-screen" id="intent">
+  <div class="panel-title">who are you becoming?</div>
+  <div class="panel-sub" id="intent-sub">take turns writing a few words for your portrait · pause and think as much as you like · your headbands listen between your words</div>
+  <div class="intent-pair">
+    <div class="intent-box" style="--pc:#43e0c9">
+      <div class="pname">participant A</div>
+      <textarea id="intent-a" maxlength="120" rows="3" autocomplete="off" spellcheck="false" placeholder="e.g. a dancer by the sea"></textarea>
+      <div class="intent-count" id="intent-count-a">0 / 120</div>
+    </div>
+    <div class="intent-box solo-hide" style="--pc:#f5b942">
+      <div class="pname">participant B</div>
+      <textarea id="intent-b" maxlength="120" rows="3" autocomplete="off" spellcheck="false" placeholder="e.g. a quiet scientist"></textarea>
+      <div class="intent-count" id="intent-count-b">0 / 120</div>
+    </div>
+  </div>
+  <div class="panel-sub intent-listen" id="intent-listen"></div>
+  <label class="consent"><input type="checkbox" id="archive-consent"> <span id="consent-text">save our films in the artist's archive</span></label>
+  <div class="intent-actions">
+    <button class="btn" id="intent-go">continue</button>
+    <button class="btn-link" id="intent-skip">skip words</button>
+  </div>
+</div>
+
+<!-- neural scan: both baselines first, then the reading; sync is listened for live -->
+<div class="screen panel-screen" id="scan">
+  <div class="panel-title" id="scan-title">neural scan · two minds</div>
+  <div class="phase-tag" id="scan-phase"></div>
+  <div class="panel-sub" id="scan-instruction">relax · eyes open · stay still</div>
+  <button class="btn" id="scan-start" style="display:none; margin:10px auto 0">start recording</button>
+  <div class="scan-panel" id="scan-panel">
+    <canvas id="wave-canvas"></canvas>
+    <div class="pair-cols">
+      <div class="pcol" style="--pc:#43e0c9"><div class="pname">participant A</div><div class="sensors" id="sensors-a"></div><div class="bands" id="bands-a"></div></div>
+      <div class="pcol solo-hide" style="--pc:#f5b942"><div class="pname">participant B</div><div class="sensors" id="sensors-b"></div><div class="bands" id="bands-b"></div></div>
+    </div>
+    <div class="sync-row solo-hide">
+      <div class="sync-label">sync</div>
+      <div class="sync-track"><div class="sync-fill" id="sync-fill"></div><div class="sync-mark" id="sync-mark"></div></div>
+      <div class="sync-val" id="sync-val">·</div>
+    </div>
+    <div class="sync-state solo-hide" id="sync-state"></div>
+    <div class="connect-overlay" id="connect-overlay">
+      <div class="connect-msg" id="connect-msg">turn on both Muse headbands, then connect them one at a time.</div>
+      <div class="connect-row">
+        <button class="btn" id="connect-a">connect muse A</button>
+        <button class="btn solo-hide" id="connect-b">connect muse B</button>
+      </div>
+      <button class="btn-link solo-hide" id="sim-b-btn">simulate participant B</button>
+      <button class="btn-link" id="use-sim-btn">simulate both</button>
+    </div>
+  </div>
+  <div class="progress"><div class="progress-fill" id="scan-progress"></div></div>
+  <div class="scan-hint" id="scan-hint"></div>
+</div>
+
+<!-- reading result, both participants -->
+<div class="screen panel-screen" id="reading">
+  <div class="panel-sub">signals interpreted as</div>
+  <div class="pair-read">
+    <div class="pr" style="--pc:#43e0c9">
+      <div class="pname">participant A</div>
+      <div class="reading-state" id="state-a">·</div>
+      <div class="reading-meta" id="meta-a"></div>
+      <div class="pr-words" id="words-a"></div>
+      <div class="prompt-box-text" id="portrait-a"></div>
+    </div>
+    <div class="pr solo-hide" style="--pc:#f5b942">
+      <div class="pname">participant B</div>
+      <div class="reading-state" id="state-b">·</div>
+      <div class="reading-meta" id="meta-b"></div>
+      <div class="pr-words" id="words-b"></div>
+      <div class="prompt-box-text" id="portrait-b"></div>
+    </div>
+  </div>
+  <div class="sync-summary solo-hide" id="sync-summary"></div>
+  <div class="panel-sub" id="reading-countdown"></div>
+</div>
+
+<div id="error-msg"><span id="error-text"></span></div>
+<canvas id="hidden-canvas" style="display:none;"></canvas>
+
+<script type="module">
+  /* =====================================================================
+     SETTINGS, edit these
+     ===================================================================== */
+  // The access code is checked on the server (api/unlock.js), never stored in this page.
+  // A correct code returns a short-lived pass that the AI routes require.
+  let accessToken = null;
+  const params = new URLSearchParams(location.search);
+  // GALLERY: the server says which code was typed. 'solo' (0622) → one visitor,
+  // one headband (participant A only). Anything else → the two-visitor machine.
+  let SOLO = false;
+  const SOLO_TURN = 'facing the camera, centered in the frame';   // one person: no turning toward a partner
+  const SOLO_CAP1 = 'tap the camera to take your photo';
+  // ?muse=1  → use two real Muse 2 headsets (A and B). Default is simulated signal.
+  // ?muse=1&partner=sim → one real headset for A, participant B simulated (for testing)
+  let USE_MUSE = params.get('muse') === '1';
+  const PARTNER_SIM = params.get('partner') === 'sim';
+  // ?partner=remote → headband B is connected to a second device (muse-partner.html)
+  // and its brainwaves arrive through /api/relay
+  const PARTNER_REMOTE = params.get('partner') === 'remote';
+
+  // TWO PARTICIPANTS + SYNC
+  // "in sync" = the two band patterns are at least SYNC_THRESHOLD similar
+  // (1 = identical) for SYNC_HOLD_SECONDS in a row.  ?sync=0.85 to make it easier
+  const SYNC_THRESHOLD = Math.min(0.99, Math.max(0.5, Number(params.get('sync')) || 0.9));
+  const SYNC_HOLD_SECONDS = 2;
+  // how much of the reading they spent in sync decides how alike their portraits are
+  const MIRROR_FULL = 0.35;           // 35% or more → same world (same place and light)
+  const MIRROR_SOME = 0.10;           // 10% or more → their worlds echo each other
+  const SOUND_VOLUME = 0.22;          // the two soft pads (0 to 1)
+  const CUE_VOLUME = 0.35;            // the eyes open / eyes closed bells (louder on purpose)
+  const AMBIENT_SOUND = false;        // true → the two people are also heard as soft pads the whole time
+  const CUE_VOICE = true;             // also say: please close / open your eyes
+  const PERSON = { a:{ name:'A', color:'#43e0c9', turn:'body and gaze turned slightly toward the right of the frame' },
+                   b:{ name:'B', color:'#f5b942', turn:'body and gaze turned slightly toward the left of the frame' } };
+  // ?scan=20 → scan length in seconds
+  const SCAN_SECONDS = Math.max(5, Number(params.get('scan')) || 15);
+  // ?baseline=15 → personal baseline length in seconds (recorded before the scan)
+  // the baseline has two halves: eyes open, then eyes closed (30 s + 30 s by default)
+  const BASELINE_SECONDS = Math.max(10, Number(params.get('baseline')) || 60);
+  const EYES_OPEN_SECONDS = BASELINE_SECONDS / 2;
+  const READING_SECONDS = 8;
+  // the visitor's own words (optional), mixed with the EEG reading
+  const INTENT_MAX = 120;
+  // the recording waits for the "start recording" button (or the space bar), so people
+  // can put the headbands on and settle first. ?autostart=1 → start on its own like before
+  const AUTO_START = params.get('autostart') === '1';
+  // projectors on ANOTHER computer get everything through the website (/api/show).
+  // on by default; ?screens=local → only projector windows in this same browser
+  const REMOTE_SCREENS = params.get('screens') !== 'local';
+  const WORN_SENSORS = 3;        // green sensors per person that count as "wearing it"
+  const WORN_HOLD_SECONDS = 5;   // both must stay worn this long before recording starts
+  const INTENT_IDLE_SECONDS = 90;      // nobody typing → continue without words
+  // EEG while writing: only the pauses between words are used
+  const WRITING_EEG = true;            // false → use only the holding phase
+  const PAUSE_SECONDS = 1;             // no key pressed for this long = a pause
+  const MIN_PAUSE_SECONDS = 2;         // less than this in pauses → writing is left out for that person
+  const WRITING_WEIGHT = 0.5;          // share of the final reading from the writing pauses (0 to 1)
+  const HOLD_SETTLE_SECONDS = 2;       // quiet moment after writing before the holding phase is recorded
+  // archive: films are copied to your Vercel Blob folder only when the visitor ticks the box
+  const ARCHIVE_DEFAULT = false;       // set to true to have the box ticked to start with
+  // the film: one continuous video that keeps growing. Each new part starts
+  // from the last frame of the part before, so it plays as one unbroken shot.
+  // each participant gets their own film of FILM_PARTS parts (3 x 8 s = 24 s each, 48 s for the pair)
+  // ?parts=1 → one part each (cheaper for testing) · Veo part length: 4, 6 or 8 s
+  const FILM_PARTS = Math.min(4, Math.max(1, Number(params.get('parts')) || 3));
+  const VIDEO_SECONDS = 8;
+  // true → portraits and films are always landscape 16:9, to fill the projectors
+  // false → tall 3:4 / 9:16 (only turns wide when a projector window is open)
+  const LANDSCAPE = true;
+  if(LANDSCAPE) document.body.classList.add('landscape');
+  const FILM_CAMERA = 'one continuous slow camera move, no cuts, no scene change';
+  const PORTRAIT_HOLD_SECONDS = 6;    // how long the finished portrait stays up before switching to the video screen          // how long the "signal interpreted as" screen stays up
+  const BLINK_THRESHOLD_UV = 120;     // peak-to-peak on AF7/AF8 that counts as a blink
+  const MUSE_LIB = './muse.bundle.js'; // local bundle (keep next to this html)
+  const MUSE_LIB_CDN = 'https://cdn.jsdelivr.net/npm/muse-js@3.3.0/+esm'; // fallback
+
+  // Typical relative band power. The kiosk blends this with the average of
+  // past visitors, so each person is read *relative to everyone before them*.
+  const REF = { delta:.30, theta:.22, alpha:.25, beta:.17, gamma:.06 };
+  if(params.get('resetbaseline') === '1'){ try{ localStorage.removeItem('im-baseline'); }catch(e){} }
+
+
+  /* =====================================================================
+     BRAIN STATE → PROMPT VOCABULARY, edit freely
+     ===================================================================== */
+  // Natural, hyperrealistic looks: each brain state picks a place in nature
+  // and a quality of natural light. No filters, no makeup, no effects.
+  const VOCAB = {
+    delta:{
+      state:'still',
+      light:'cool soft blue-hour light, calm muted colors',
+      energy:'very slow and calm, softly flowing movement',
+      portrait:'beside a misty lake at dawn, cool soft blue-hour light, calm still water behind, quiet resting expression',
+      accent:'a thin morning mist',
+      motion:'very slow gentle breathing, mist drifting slowly over the water, eyes softly closing and opening',
+      motionAccent:'ripples spreading on the water'
+    },
+    theta:{
+      state:'dreaming',
+      light:'soft hazy dreamy light, gentle pastel colors',
+      energy:'slow, floating, dreamlike movement',
+      portrait:'in a sunlit meadow of wildflowers, soft hazy afternoon light, shallow depth of field, gentle faraway gaze',
+      accent:'wildflowers softly out of focus',
+      motion:'tall grass and flowers swaying slowly, a soft breeze lifting strands of hair, a slow dreamy blink',
+      motionAccent:'pollen floating in the sunlight'
+    },
+    alpha:{
+      state:'calm',
+      light:'soft even daylight, relaxed natural colors',
+      energy:'relaxed, smooth, unhurried movement',
+      portrait:'in a quiet green garden, soft overcast daylight, relaxed natural expression, leaves gently blurred behind',
+      accent:'soft dappled leaf shadows',
+      motion:'gentle slow push-in, leaves moving lightly in the breeze, a calm natural blink',
+      motionAccent:'dappled light shifting across the face'
+    },
+    beta:{
+      state:'focused',
+      light:'crisp clear bright light, sharp detail',
+      energy:'lively, precise, confident movement',
+      portrait:'in a forest clearing, crisp clear morning light, attentive direct gaze, fine detail in skin and hair',
+      accent:'clear morning sunlight through the trees',
+      motion:'subject turns slightly toward the camera, sunlight flickering through branches, a steady focused look',
+      motionAccent:'leaves rustling in the background'
+    },
+    gamma:{
+      state:'radiant',
+      light:'warm glowing golden light, vivid colors',
+      energy:'energetic, dynamic, expressive movement with bold gestures',
+      portrait:'on a coastline at golden hour, warm sunlight on the skin, wind in the hair, vivid natural colors of sea and sky',
+      accent:'warm golden-hour backlight',
+      motion:'wind moving through the hair, waves rolling in behind, warm light glowing on the face',
+      motionAccent:'sunlight sparkling on the sea'
+    }
+  };
+  // Added to every portrait so it stays a real-looking photograph
+  const REALISM = 'hyperrealistic natural photograph, true-to-life features and colors, no special effects, shot on a full-frame camera with a 85mm lens';
+
+  // Beauty filter: 'kbeauty' | 'soft' | 'strong' | 'off'
+  const BEAUTY_FILTER_LEVEL = 'kbeauty';
+  const BEAUTY_FILTERS = {
+    kbeauty: 'soft natural Korean-style makeup and beauty look: clear luminous dewy "glass skin" that still looks real, ' +
+             'soft straight natural brows, a light peachy-pink blush high on the cheeks, a sheer rosy gradient lip tint, ' +
+             'subtle soft-brown eyeshadow with a faint shimmer under the eyes, a thin natural lash line, ' +
+             'fresh youthful glow, soft diffused flattering light, gentle and elegant, never heavy or overdone',
+    soft:    'subtle natural beauty filter: lightly smoothed even skin that still shows real texture, soft healthy glow, gently brightened eyes, no visible makeup',
+    strong:  'social media beauty filter: smooth flawless glowing skin, bright sparkling eyes, softly blurred background, polished glamorous look',
+    off:     'real unretouched skin texture with visible pores, no makeup, no filter'
+  };
+  const BANDS = ['delta','theta','alpha','beta','gamma'];
+  const BAND_HZ = { delta:[1,4], theta:[4,8], alpha:[8,13], beta:[13,30], gamma:[30,45] };
+
+  /* =====================================================================
+     DOM
+     ===================================================================== */
+  const $ = id => document.getElementById(id);
+  const dotsEl = $('dots');
+  const dots = Array.from(dotsEl.children);
+  const gateScreen = $('gate'), floorScreen = $('floor'), scanScreen = $('scan'), readingScreen = $('reading');
+  const dashboard = $('dashboard');
+  const video = $('video');
+  const captureScreen = $('capture-screen'), studioScreen = $('studio-screen'), videoScreen = $('video-screen');
+  const hiddenCanvas = $('hidden-canvas');
+  const errorMsg = $('error-msg'), errorText = $('error-text');
+  const led1 = $('led-1'), led2 = $('led-2'), led3 = $('led-3');
+
+  function showScreen(el){
+    document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+    el.classList.add('active');
+  }
+  // set SHOW_ERROR_DETAILS to false before exhibiting, so visitors only see the poetic line
+  const SHOW_ERROR_DETAILS = false;
+  // while testing, show WHY a film failed on its half of the screen (set to false for exhibitions)
+  const SHOW_FILM_REASON = true;
+  function flashError(msg, detail){
+    errorText.textContent = msg;
+    if(detail && SHOW_ERROR_DETAILS){
+      const d = document.createElement('div');
+      d.style.cssText = 'margin-top:16px;font-size:12px;color:#8a9aa0;letter-spacing:0;word-break:break-word;';
+      d.textContent = detail;
+      errorText.appendChild(d);
+    }
+    errorMsg.classList.add('show');
+  }
+  errorMsg.addEventListener('click', ()=> errorMsg.classList.remove('show'));
+
+  /* =====================================================================
+     GATE
+     ===================================================================== */
+  let entered = '';
+  function updateDots(){ dots.forEach((d,i)=> d.classList.toggle('filled', i < entered.length)); }
+  $('keypad').addEventListener('click', e=>{
+    const btn = e.target.closest('.key');
+    if(!btn || btn.classList.contains('blank')) return;
+    const k = btn.dataset.k;
+    if(k === 'back'){ entered = entered.slice(0,-1); updateDots(); return; }
+    if(entered.length >= 4) return;
+    entered += k; updateDots();
+    if(entered.length === 4){ checkCode(entered); }
+  });
+
+  async function checkCode(code){
+    let ok = false;
+    try{
+      const res = await fetch('/api/unlock', {
+        method:'POST', headers:{ 'Content-Type':'application/json' },
+        body: JSON.stringify({ code })
+      });
+      if(res.ok){ const d = await res.json(); if(d.token){ accessToken = d.token; ok = true; if(d.mode === 'solo') setSolo(); } }
+    }catch(e){}
+    {
+      if(ok){ setTimeout(enterMachine, 200); }
+      else{
+        dotsEl.classList.add('shake');
+        dots.forEach(d=>d.classList.add('err'));
+        setTimeout(()=>{
+          dotsEl.classList.remove('shake');
+          dots.forEach(d=>d.classList.remove('err'));
+          entered = ''; updateDots();
+        }, 420);
+      }
+    }
+  }
+  // ?code=8989 in the link → skip the keypad (useful when refreshing during a show)
+  if(params.get('code')) setTimeout(()=> checkCode(String(params.get('code')).slice(0, 8)), 300);
+
+  const authHeaders = extra => ({ ...(extra || {}), 'x-im-token': accessToken || '' });
+
+
+  /* =====================================================================
+     EEG BUFFERS + ANALYSIS, one set per participant
+     ===================================================================== */
+  const FS = 256, NCH = 4, BUF = 512;
+  const CH_NAMES = ['TP9','AF7','AF8','TP10'];
+  let PEOPLE = ['a','b'];       // gallery: becomes ['a'] for the one-visitor code
+
+  // one visitor, one headband: from here on everything runs for participant A only
+  function setSolo(){
+    SOLO = true; PEOPLE = ['a'];
+    document.body.classList.add('solo');
+    $('cap-1').textContent = SOLO_CAP1;
+    $('status-2').textContent = 'your portrait';
+    $('status-3').textContent = 'your film';
+    $('scan-title').textContent = 'neural scan';
+    $('intent-sub').textContent = 'write a few words for your portrait · pause and think as much as you like · your headband listens between your words';
+    $('consent-text').textContent = "save my film in the artist's archive";
+    $('connect-a').textContent = 'connect muse';
+    $('top-connect-a').textContent = 'connect muse';
+    $('use-sim-btn').textContent = 'simulate signal';
+    $('muse-msg').textContent = '';
+    updateSourceUI();
+  }
+  function makeEEG(){
+    return {
+      buf: Array.from({length:NCH}, ()=>new Float32Array(BUF)),
+      idx: new Array(NCH).fill(0),
+      count: new Array(NCH).fill(0),
+      lastSampleAt: 0, lastBlinkAt: 0
+    };
+  }
+  function pushSamples(e, ch, samples){
+    if(ch < 0 || ch >= NCH) return;
+    for(const s of samples){
+      if(!Number.isFinite(s)) continue;
+      e.buf[ch][e.idx[ch]] = s;
+      e.idx[ch] = (e.idx[ch] + 1) % BUF;
+      e.count[ch]++;
+    }
+    e.lastSampleAt = performance.now();
+  }
+  function lastN(e, ch, n){
+    const out = new Float32Array(n);
+    const start = e.idx[ch] - n;
+    for(let i=0;i<n;i++) out[i] = e.buf[ch][(start + i + BUF*2) % BUF];
+    return out;
+  }
+  // live = samples arriving and at least one sensor has a full second of data
+  // (works even if one sensor, e.g. TP9, is missing or broken)
+  function signalLive(e){
+    // samples from a second device arrive in bursts over the internet, so allow a longer gap
+    const gap = (PARTNER_REMOTE && P.b && e === P.b.eeg) ? 2500 : 1000;
+    return performance.now() - e.lastSampleAt < gap && Math.max(...e.count) >= 256;
+  }
+
+  // in-place radix-2 FFT
+  function fft(re, im){
+    const n = re.length;
+    for(let i=1, j=0; i<n; i++){
+      let bit = n >> 1;
+      for(; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if(i < j){ [re[i],re[j]] = [re[j],re[i]]; [im[i],im[j]] = [im[j],im[i]]; }
+    }
+    for(let len=2; len<=n; len<<=1){
+      const ang = -2*Math.PI/len, wr = Math.cos(ang), wi = Math.sin(ang), half = len>>1;
+      for(let i=0; i<n; i+=len){
+        let cr = 1, ci = 0;
+        for(let k=0; k<half; k++){
+          const a = i+k, b = a+half;
+          const br = re[b]*cr - im[b]*ci, bi = re[b]*ci + im[b]*cr;
+          re[b] = re[a]-br; im[b] = im[a]-bi;
+          re[a] += br;      im[a] += bi;
+          const t = cr*wr - ci*wi; ci = cr*wi + ci*wr; cr = t;
+        }
+      }
+    }
+  }
+  const HANN = Float32Array.from({length:256}, (_,i)=> 0.5 - 0.5*Math.cos(2*Math.PI*i/255));
+
+
+  // returns { rel:{delta..gamma}, quality:['good'|'noisy'|'flat'] x4 } for one participant
+  function analyze(e){
+    const quality = [], rels = [];
+    for(let ch=0; ch<NCH; ch++){
+      if(e.count[ch] < 256){ quality.push('flat'); continue; }
+      const x = lastN(e, ch, 256);
+      let mean = 0; for(const v of x) mean += v; mean /= 256;
+      let varSum = 0;
+      const re = new Float32Array(256), im = new Float32Array(256);
+      for(let i=0;i<256;i++){ const v = x[i]-mean; varSum += v*v; re[i] = v*HANN[i]; }
+      const sd = Math.sqrt(varSum/256);
+      quality.push(sd < 1.5 ? 'flat' : sd > 100 ? 'noisy' : 'good');
+      fft(re, im);
+      const p = {}; let total = 0;
+      for(const b of BANDS){
+        const [lo,hi] = BAND_HZ[b]; let s = 0;
+        for(let k=lo; k<hi; k++) s += re[k]*re[k] + im[k]*im[k]; // 1 Hz per bin
+        p[b] = s; total += s;
+      }
+      if(total > 0){
+        const r = {}; for(const b of BANDS) r[b] = p[b]/total;
+        rels.push({ r, good: quality[ch] === 'good' });
+      }
+    }
+    const use = rels.some(o=>o.good) ? rels.filter(o=>o.good) : rels;
+    const rel = {}; for(const b of BANDS) rel[b] = use.length ? use.reduce((s,o)=>s+o.r[b],0)/use.length : 0;
+    return { rel, quality };
+  }
+
+  // blink = big swing on the forehead sensors (AF7 + AF8)
+  function detectBlink(e){
+    if(e.count[1] < 64) return false;
+    const a = lastN(e, 1, 40), b = lastN(e, 2, 40);
+    let mn = Infinity, mx = -Infinity;
+    for(let i=0;i<40;i++){ const v = (a[i]+b[i])/2; if(v<mn) mn=v; if(v>mx) mx=v; }
+    const now = performance.now();
+    if(mx - mn > BLINK_THRESHOLD_UV && now - e.lastBlinkAt > 400){ e.lastBlinkAt = now; return true; }
+    return false;
+  }
+
+  // how alike two band patterns are (1 = the same shape, 0 = opposite).
+  // Everyone's EEG has more slow than fast waves, so raw patterns always look
+  // fairly alike. Instead we compare how each person's pattern DIFFERS from
+  // the typical one (REF): which bands stand out, and which are quiet.
+  // When both are close to typical, there is little shape to compare, so the
+  // score stays near the middle instead of jumping around.
+  function similarity(ra, rb){
+    let dot = 0, na = 0, nb = 0;
+    for(const b of BANDS){
+      const x = (ra[b]||0) - REF[b], y = (rb[b]||0) - REF[b];
+      dot += x*y; na += x*x; nb += y*y;
+    }
+    na = Math.sqrt(na); nb = Math.sqrt(nb);
+    if(!na || !nb) return 0.5;
+    const cos = dot / (na * nb);
+    const strength = Math.min(1, (na + nb) / 2 / 0.08);
+    return 0.5 + 0.5 * cos * strength;
+  }
+
+  /* =====================================================================
+     SIGNAL SOURCE 1: SIMULATED EEG (one simulator per participant)
+     During the scan: D T A B G steer participant A, Shift + D T A B G steer B,
+     S makes B follow A (to test the sync sound).
+     ===================================================================== */
+  function makeSim(e){
+    return {
+      running:false, t:0, generated:0, startedAt:0,
+      amp:{}, target:{}, comps:[], force:null, nextBlinkT:2 + Math.random()*3,
+      start(){
+        if(this.running) return;
+        this.running = true;
+        this.comps = [];
+        for(let ch=0; ch<NCH; ch++){
+          for(const b of BANDS){
+            const [lo,hi] = BAND_HZ[b];
+            for(let k=0;k<3;k++) this.comps.push({ ch, b, f: lo + Math.random()*(hi-lo), ph: Math.random()*Math.PI*2, drift: (Math.random()-.5)*.4 });
+          }
+        }
+        this.newMood();
+        for(const b of BANDS) this.amp[b] = this.target[b];
+        this.startedAt = performance.now();
+        this.generated = 0;
+        this.timer = setInterval(()=> this.tick(), 40);
+      },
+      stop(){ this.running = false; clearInterval(this.timer); },
+      neutral(){
+        for(const b of BANDS) this.target[b] = Math.sqrt(REF[b]*(0.85 + Math.random()*.3)*800/3);
+      },
+      newMood(){
+        const pw = { ...REF };
+        const dom = this.force || BANDS[Math.floor(Math.random()*BANDS.length)];
+        let sec; do{ sec = BANDS[Math.floor(Math.random()*BANDS.length)]; } while(sec === dom);
+        pw[dom] *= 2.2 + Math.random()*1.2;
+        pw[sec] *= 1.3 + Math.random()*.4;
+        for(const b of BANDS) this.target[b] = Math.sqrt(pw[b]*800/3);
+      },
+      copyFrom(other){ for(const b of BANDS) this.target[b] = other.target[b]; },
+      tick(){
+        const due = Math.floor((performance.now() - this.startedAt) * FS / 1000);
+        let n = Math.min(due - this.generated, BUF);
+        if(n <= 0) return;
+        this.generated = due;
+        for(const b of BANDS) this.amp[b] += (this.target[b] - this.amp[b]) * 0.04;
+        const out = Array.from({length:NCH}, ()=>new Float32Array(n));
+        for(let i=0;i<n;i++){
+          const t = this.t; this.t += 1/FS;
+          const wobble = 1 + 0.25*Math.sin(t*0.9);
+          for(const c of this.comps){
+            out[c.ch][i] += this.amp[c.b] * wobble * Math.sin(2*Math.PI*(c.f + c.drift*Math.sin(t*.3))*t + c.ph);
+          }
+          for(let ch=0; ch<NCH; ch++) out[ch][i] += (Math.random()-.5)*4;
+          if(t >= this.nextBlinkT){
+            const dt = t - this.nextBlinkT;
+            if(dt < 0.18){ const s = Math.sin(Math.PI*dt/0.18) * 180; out[1][i] += s; out[2][i] += s; }
+            else this.nextBlinkT = t + 1.5 + Math.random()*5;
+          }
+        }
+        for(let ch=0; ch<NCH; ch++) pushSamples(e, ch, out[ch]);
+      }
+    };
+  }
+
+  // one record per participant: their buffers, simulator, headset, and signal source
+  const P = {};
+  PEOPLE.forEach(k=>{
+    const e = makeEEG();
+    P[k] = { eeg:e, sim:makeSim(e), muse:{ client:null, connected:false, connecting:false },
+             source: (k === 'b' && PARTNER_REMOTE) ? 'remote' : (USE_MUSE && !(k === 'b' && PARTNER_SIM)) ? 'muse' : 'sim' };
+  });
+  let followB = false;     // testing: participant B's simulator copies A's
+
+  window.addEventListener('keydown', e=>{
+    if(!scanScreen.classList.contains('active') || e.target.tagName === 'TEXTAREA') return;
+    const key = e.key.toLowerCase();
+    if(key === 's'){
+      followB = !followB;
+      $('scan-hint').textContent = followB ? 'simulating: B follows A' : 'simulating: B on its own';
+      if(!followB && P.b.source === 'sim') P.b.sim.newMood();
+      return;
+    }
+    const band = { d:'delta', t:'theta', a:'alpha', b:'beta', g:'gamma' }[key];
+    if(!band) return;
+    const k = e.shiftKey ? 'b' : 'a';
+    if(P[k].source !== 'sim') return;
+    P[k].sim.force = band; P[k].sim.newMood();
+    $('scan-hint').textContent = `simulating ${k.toUpperCase()}: ${band}`;
+  });
+
+  /* =====================================================================
+     SIGNAL SOURCE 2: TWO MUSE 2 HEADSETS over Web Bluetooth (muse-js)
+     Both connect to this one laptop; each gets its own browser popup.
+     ===================================================================== */
+  let museLib = null;
+  function loadMuseLib(){
+    patchMuseCharacteristics();
+    if(!museLib) museLib = import(MUSE_LIB).catch(()=> import(MUSE_LIB_CDN));
+    return museLib;
+  }
+
+  // Some Muse headbands (newer firmware) don't offer every channel muse-js asks
+  // for, e.g. battery/telemetry (273e000b), gyro or accelerometer. muse-js then
+  // stops with "No Characteristics matching UUID…". The machine only needs the
+  // EEG channels, so a missing extra channel is replaced by a silent stand-in.
+  const MUSE_EEG_UUIDS = ['273e0003','273e0004','273e0005','273e0006'];
+  // ?musedebug=1 → a log of every Bluetooth step under the connect buttons (for fixing connection problems)
+  const MUSE_DEBUG = params.get('musedebug') === '1';
+  if(MUSE_DEBUG) document.body.classList.add('muse-debug');
+  const museT0 = performance.now();
+  function museLog(...a){
+    const line = `${((performance.now()-museT0)/1000).toFixed(1).padStart(6)}s  ${a.join(' ')}`;
+    console.log('[muse]', line);
+    const el = $('muse-log'); if(el){ el.textContent += line + '\n'; el.scrollTop = el.scrollHeight; }
+  }
+  const museMissing = new Set();
+  let musePatched = false;
+  function patchMuseCharacteristics(){
+    if(musePatched || typeof BluetoothRemoteGATTService === 'undefined') return;
+    musePatched = true;
+    const proto = BluetoothRemoteGATTService.prototype, original = proto.getCharacteristic;
+    proto.getCharacteristic = async function(uuid){
+      const id0 = String(uuid).toLowerCase();
+      if(MUSE_LITE && MUSE_SKIP.some(s => id0.startsWith(s))){
+        museLog('channel skipped (not needed)', id0.slice(0,8));
+        return standIn(this, uuid);
+      }
+      try{ const c = await original.call(this, uuid); museLog('channel ok', String(uuid).slice(0,8)); return c; }
+      catch(err){
+        museLog('channel MISSING', String(uuid).slice(0,8));
+        const id = String(uuid).toLowerCase();
+        if(!id.startsWith('273e') || id.startsWith('273e0001')) throw err;   // the control channel is essential
+        museMissing.add(id.slice(0, 8));
+        console.warn('[muse] channel not offered by this headband, skipping:', id);
+        return standIn(this, uuid);
+      }
+    };
+  }
+  // battery, gyroscope and accelerometer are not used by the machine. Not
+  // subscribing to them cuts the Bluetooth traffic of each headband, which is
+  // what lets one laptop keep two headbands streaming at the same time.
+  const MUSE_SKIP = ['273e000b', '273e0009', '273e000a'];
+  // ?lite=1 → skip them on purpose (less Bluetooth traffic). Off by default, so each
+  // headband connects exactly like in the one-person machine.
+  const MUSE_LITE = params.get('lite') === '1';
+  function standIn(service, uuid){
+    const stand = new EventTarget();
+    stand.uuid = uuid; stand.service = service; stand.value = null;
+    stand.startNotifications = async ()=> stand;
+    stand.stopNotifications = async ()=> stand;
+    stand.writeValue = stand.writeValueWithResponse = stand.writeValueWithoutResponse = async ()=>{};
+    stand.readValue = async ()=> new DataView(new ArrayBuffer(20));
+    return stand;
+  }
+  // what the headband actually offers (for the message when no EEG arrives)
+  async function museChannels(k){
+    try{
+      const svc = await P[k].muse.client.gatt.getPrimaryService(0xfe8d);
+      const chars = await svc.getCharacteristics();
+      return chars.map(c=> String(c.uuid).slice(4, 8)).join(' ');
+    }catch(e){ return '?'; }
+  }
+  if(USE_MUSE) loadMuseLib(); // preload so the connect click stays a direct user gesture
+
+  // connect one headband: k = 'a' or 'b'. gatt = an already chosen headband (reconnecting)
+  async function startClient(k, gatt){
+    const m = P[k].muse, other = P[k === 'a' ? 'b' : 'a'].muse;
+    const { MuseClient } = await loadMuseLib();
+    const client = new MuseClient();
+    museLog(`${k.toUpperCase()}: connecting…`);
+    if(!gatt) gatt = await pickMuse();
+    await client.connect(gatt);
+    const device = client.gatt && client.gatt.device;
+    museLog(`${k.toUpperCase()}: connected to ${client.deviceName}`);
+    if(device && !device.__logged){
+      device.__logged = true;
+      try{ device.addEventListener('gattserverdisconnected', ()=> museLog(`${k.toUpperCase()}: ${device.name} DISCONNECTED (samples so far: ${P[k].eeg.count.join('/')})`)); }catch(e){}
+      try{
+        const svc = await client.gatt.getPrimaryService(0xfe8d);
+        const chars = await svc.getCharacteristics();
+        museLog(`${k.toUpperCase()}: headband offers ${chars.map(c=>String(c.uuid).slice(4,8)).join(' ')}`);
+      }catch(e){ museLog('could not list channels', e.message); }
+    }
+    // the browser list shows both headbands with similar names; stop the same one being picked twice
+    if(device && other.device && other.connected && device.id === other.device.id){
+      try{ client.disconnect(); }catch(e){}
+      throw new Error(`that is the same headband as ${k === 'a' ? 'B' : 'A'} (${client.deviceName}). pick the other Muse in the list`);
+    }
+    await client.start();
+    museLog(`${k.toUpperCase()}: start command sent`);
+    let firstData = true;
+    client.eegReadings.subscribe(r => { if(firstData){ firstData = false; museLog(`${k.toUpperCase()}: first brainwave data arrived`); } pushSamples(P[k].eeg, r.electrode, r.samples); });
+    client.connectionStatus.subscribe(ok => {
+      if(m.client !== client) return;          // an older connection, ignore
+      m.connected = ok; updateSourceUI();
+      if(!ok) autoReconnect(k);
+    });
+    m.client = client; m.device = device; m.name = client.deviceName || '';
+    m.connected = true;
+  }
+
+  function museMsg(text){ $('connect-msg').textContent = text; $('muse-msg').textContent = text; }
+  // turn browser Bluetooth errors into something a person can act on
+  function museHint(err){
+    const msg = (err && err.message) || '';
+    if(/cancel/i.test(msg)) return 'the popup was closed before a headband was picked. click connect again.';
+    if(/adapter not available|bluetooth.*(off|unavailable)|globally disabled/i.test(msg))
+      return 'Bluetooth is off or Chrome is not allowed to use it. Turn Bluetooth on. On a Mac: System Settings → Privacy & Security → Bluetooth → allow Google Chrome, then restart Chrome.';
+    if(/same headband/i.test(msg)) return msg + '.';
+    if(/GATT|connection|network/i.test(msg))
+      return 'the headband was found but would not connect. Turn it off and on, make sure the Muse phone app is closed, keep it close to the laptop, then try again.';
+    return (msg ? msg + '. ' : '') + 'make sure it is on, charged, and not connected to the phone app, then try again.';
+  }
+
+  // the browser popup: list anything that looks like a Muse (by its service or by its name,
+  // since some firmware does not announce the service until connected)
+  async function pickMuse(){
+    const device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [0xfe8d] }, { namePrefix: 'Muse' }, { namePrefix: 'MUSE' }],
+      optionalServices: [0xfe8d]
+    });
+    museLog(`picked ${device.name}, opening connection…`);
+    return await device.gatt.connect();
+  }
+
+  async function connectMuse(k){
+    const m = P[k].muse;
+    if(m.connected || m.connecting) return;
+    if(!navigator.bluetooth){
+      flashError('this browser has no Bluetooth access, open the page in Chrome or Edge');
+      return;
+    }
+    m.connecting = true; updateSourceUI();
+    museMsg(`pick muse ${k.toUpperCase()} in the browser popup…`);
+    const otherK = k === 'a' ? 'b' : 'a', other = P[otherK].muse;
+    museBusy = true;
+    // the other headband pauses while this one connects (connecting while the
+    // other streams at full speed is what makes the second one fail)
+    if(other.connected && other.client){ try{ await other.client.pause(); museLog(`${otherK.toUpperCase()}: paused while ${k.toUpperCase()} connects`); }catch(e){} }
+    const resumeOther = async ()=>{
+      if(other.connected && other.client){
+        await sleep(800);
+        try{ await other.client.start(); museLog(`${otherK.toUpperCase()}: streaming again`); }catch(e){ museLog(`${otherK.toUpperCase()}: restart failed ${e.message}`); }
+      }
+      museBusy = false;
+    };
+    try{
+      await startClient(k, null);
+      await resumeOther();
+      // check that brainwaves are really arriving, not just a connection
+      // older headbands can take several seconds before the first brainwaves arrive
+      for(let w=0; w<16 && m.connected && !P[k].eeg.count.some(c => c > 0); w++) await sleep(500);
+      // still nothing: send the start command once more (some headbands miss the first one)
+      for(let tries=1; tries<=1 && m.connected && !P[k].eeg.count.some(c => c > 0); tries++){
+        museLog(`${k.toUpperCase()}: no brainwaves yet, sending start again (${tries})`);
+        museMsg(`muse ${k.toUpperCase()} connected, waking up its sensors… (${tries})`);
+        try{ await m.client.start(); }catch(e){ museLog(`${k.toUpperCase()}: start failed ${e.message}`); }
+        for(let w=0; w<12 && m.connected && !P[k].eeg.count.some(c => c > 0); w++) await sleep(500);
+      }
+      m.noData = m.connected && !P[k].eeg.count.some(c => c > 0);
+      if(m.noData){
+        const eegMissing = MUSE_EEG_UUIDS.filter(u => museMissing.has(u));
+        museMsg(`muse ${k.toUpperCase()} (${m.name}) is connected but sends no brainwaves` +
+          (eegMissing.length ? `: it does not offer the EEG channels this machine reads (it may be a newer Muse model). channels it has: ${await museChannels(k)}` : '. take it off, turn it off and on, and connect again.'));
+        m.connecting = false; updateSourceUI();
+        return;
+      }
+      museMsg(SOLO ? `muse connected (${m.name})` : needsConnecting().length
+        ? `muse ${k.toUpperCase()} connected (${m.name}). now connect the other headband.`
+        : `both connected: A ${P.a.muse.name} · B ${P.b.muse.name}`);
+    } catch(err){
+      console.error(err);
+      if(museBusy) await resumeOther();
+      museLog(`${k.toUpperCase()}: ERROR ${err && err.name} ${err && err.message}`);
+      museMsg(`muse ${k.toUpperCase()} not connected: ` + museHint(err));
+    }
+    m.connecting = false; updateSourceUI();
+  }
+
+  // a headband dropped: try to reconnect to the same one on its own (no popup needed)
+  async function autoReconnect(k){
+    const m = P[k].muse;
+    if(m.reconnecting || !m.device) return;
+    m.reconnecting = true; m.connecting = true; updateSourceUI();
+    for(let i=0; i<10 && !m.connected; i++){
+      if(scanScreen.classList.contains('active')) showConnectOverlay(`muse ${k.toUpperCase()} dropped, reconnecting… (${i+1}/10)`);
+      try{ const gatt = await m.device.gatt.connect(); await startClient(k, gatt); }
+      catch(e){ museLog(`${k.toUpperCase()}: reconnect ${i+1} failed: ${e && e.message}`); await sleep(3000); }
+    }
+    m.reconnecting = false; m.connecting = false; updateSourceUI();
+    if(!m.connected && scanScreen.classList.contains('active'))
+      showConnectOverlay(`muse ${k.toUpperCase()} disconnected. turn it back on and press connect ${k.toUpperCase()}.`);
+    else if(m.connected && scanScreen.classList.contains('active') && !needsConnecting().length)
+      $('connect-overlay').classList.remove('show');
+  }
+  let museBusy = false;     // true while a headband is being connected
+  // watchdog: a connected headband that stops sending brainwaves gets its stream restarted
+  setInterval(async ()=>{
+    for(const k of PEOPLE){
+      const m = P[k].muse, e = P[k].eeg;
+      if(museBusy || P[k].source !== 'muse' || !m.connected || !m.client || m.connecting || m.kicking) continue;
+      const quiet = performance.now() - (e.lastSampleAt || 0);
+      const was = m.noData;
+      m.noData = !e.count.some(c => c > 0) || quiet > 3000;
+      if(was !== m.noData) updateSourceUI();
+      const stalled = e.count.some(c => c > 0) && quiet > 6000;     // it streamed, then stopped
+      if(!stalled || performance.now() - (m.lastKick || 0) < 20000) continue;
+      m.kicking = true; m.lastKick = performance.now();
+      museLog(`${k.toUpperCase()}: no brainwaves for ${(quiet/1000).toFixed(0)} s, restarting its stream`);
+      if(m.noData) museMsg(`muse ${k.toUpperCase()} (${m.name}) is connected but not sending brainwaves, restarting it…`);
+      try{ await m.client.pause(); await m.client.start(); }catch(err){ museLog(`${k.toUpperCase()}: restart failed ${err.message}`); }
+      m.kicking = false;
+    }
+  }, 2000);
+
+  const needsConnecting = () => PEOPLE.filter(k => (P[k].source === 'muse' && !P[k].muse.connected) || (P[k].source === 'remote' && !remoteLive()));
+
+  // ---- headband B on a second device: collect its samples from /api/relay ----
+  const remote = { since: 0, lastAt: 0, name: '', busy: false };
+  const remoteLive = () => performance.now() - remote.lastAt < 3000;
+  if(PARTNER_REMOTE){
+    let wasLive = false;
+    setInterval(async ()=>{
+      if(!accessToken || remote.busy) return;
+      remote.busy = true;
+      try{
+        const r = await fetch('/api/relay?since=' + remote.since, { cache:'no-store', headers: authHeaders() });
+        const d = await r.json();
+        for(const item of (d.items || [])){
+          if(item.t <= remote.since) continue;
+          remote.since = item.t; remote.name = item.name || remote.name;
+          (item.ch || []).forEach((arr, ch)=> pushSamples(P.b.eeg, ch, arr));
+          remote.lastAt = performance.now();
+        }
+      }catch(e){}
+      remote.busy = false;
+      if(wasLive !== remoteLive()){ wasLive = remoteLive(); updateSourceUI(); }
+    }, 500);
+  }
+
+  function updateSourceUI(){
+    const led = $('source-led'), txt = $('source-text');
+    led.className = 'led-dot';
+    const part = k => {
+      const p = P[k];
+      if(p.source === 'sim') return `${k.toUpperCase()}: sim`;
+      if(p.source === 'remote') return `${k.toUpperCase()}: ` + (remoteLive() ? `${remote.name || 'muse'} (2nd device) ✓` : 'waiting for 2nd device…');
+      return `${k.toUpperCase()}: ` + (p.muse.connected ? `${p.muse.name || 'muse'} ${p.muse.noData ? '· no data' : '✓'}` : p.muse.reconnecting ? 'reconnecting…' : p.muse.connecting ? 'connecting…' : 'muse ✕');
+    };
+    txt.textContent = PEOPLE.map(part).join(' · ');
+    const anyMuse = PEOPLE.some(k => P[k].source === 'muse' || P[k].source === 'remote');
+    if(!anyMuse) led.classList.add('warn');
+    else if(!needsConnecting().length) led.classList.add('on');
+    else if(PEOPLE.some(k => P[k].muse.connecting)) led.classList.add('warn','pulse');
+    else led.classList.add('bad');
+    $('connect-a').style.display = P.a.source === 'muse' && !P.a.muse.connected ? '' : 'none';
+    $('top-connect-a').style.display = P.a.source === 'muse' && !P.a.muse.connected ? '' : 'none';
+    $('top-connect-b').style.display = P.b.source === 'muse' && !P.b.muse.connected ? '' : 'none';
+    const silent = PEOPLE.filter(k => P[k].source === 'muse' && P[k].muse.connected && P[k].muse.noData);
+    if(!needsConnecting().length && !silent.length) $('muse-msg').textContent = PEOPLE.some(k => P[k].source === 'muse') ? (SOLO ? 'headband ready' : 'headbands ready') : '';
+    else if(!$('muse-msg').textContent) $('muse-msg').textContent = SOLO ? 'turn on the headband, then connect it' : 'turn on both headbands, then connect A and B';
+    $('connect-b').style.display = P.b.source === 'muse' && !P.b.muse.connected ? '' : 'none';
+  }
+  $('source-badge').addEventListener('click', ()=>{ const k = needsConnecting()[0]; if(k) connectMuse(k); });
+  $('top-connect-a').addEventListener('click', e=>{ e.stopPropagation(); connectMuse('a'); });
+  $('top-connect-b').addEventListener('click', e=>{ e.stopPropagation(); connectMuse('b'); });
+
+  /* =====================================================================
+     SOUND: each mind is a soft tone. The closer their patterns, the more the
+     two tones tune toward each other; in sync they meet in one note and a
+     chord blooms over them, with a chime each time they arrive.
+     ===================================================================== */
+  const sound = {
+    ctx:null, n:null, verb:null,
+    unlock(){
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return;
+      if(!this.ctx) this.ctx = new AC();
+      if(this.ctx.state === 'suspended') this.ctx.resume();
+    },
+    // a soft, long room reverb made from fading noise (no sound files needed)
+    reverb(){
+      if(this.verb) return this.verb;
+      const c = this.ctx, len = Math.floor(c.sampleRate * 4.5);
+      const buf = c.createBuffer(2, len, c.sampleRate);
+      for(let ch=0; ch<2; ch++){
+        const d = buf.getChannelData(ch);
+        for(let i=0; i<len; i++) d[i] = (Math.random()*2 - 1) * Math.pow(1 - i/len, 3.2);
+      }
+      const v = c.createConvolver(); v.buffer = buf;
+      const wet = c.createGain(); wet.gain.value = 0.55;
+      v.connect(wet); wet.connect(c.destination);
+      this.verb = v;
+      return v;
+    },
+    // each mind is a warm, slow pad: two gently detuned sines with a slow sway
+    start(){
+      if(!this.ctx || this.n) return;
+      // background pads off: only the sync swell and the eye cues sound
+      if(!AMBIENT_SOUND){ this.n = { silent:true }; this.reverb(); return; }
+      const c = this.ctx, t = c.currentTime, verb = this.reverb();
+      const master = c.createGain(); master.gain.value = 0;
+      const warm = c.createBiquadFilter(); warm.type = 'lowpass'; warm.frequency.value = 900; warm.Q.value = 0.3;
+      warm.connect(master); master.connect(c.destination); master.connect(verb);
+      const voice = (detune) => {
+        const g = c.createGain(); g.gain.value = 0.32; g.connect(warm);
+        const o1 = c.createOscillator(); o1.type = 'sine';
+        const o2 = c.createOscillator(); o2.type = 'sine'; o2.detune.value = detune;
+        const lfo = c.createOscillator(); lfo.frequency.value = 0.08 + Math.random()*0.05;
+        const lfoGain = c.createGain(); lfoGain.gain.value = 0.12;
+        lfo.connect(lfoGain); lfoGain.connect(g.gain);      // slow breathing swell
+        o1.connect(g); o2.connect(g); o1.start(); o2.start(); lfo.start();
+        return { o1, o2, lfo, g };
+      };
+      const a = voice(7), b = voice(-7);
+      // the "together" chord: very soft, slow to arrive and slow to leave
+      const bloom = c.createGain(); bloom.gain.value = 0; bloom.connect(warm);
+      const chord = [1, 1.5, 2, 3].map(() => { const o = c.createOscillator(); o.type = 'sine'; o.connect(bloom); o.start(); return o; });
+      master.gain.setTargetAtTime(SOUND_VOLUME, t, 2.0);
+      this.n = { master, a, b, bloom, chord };
+    },
+    // brain pattern → a note of a calm pentatonic scale (slower rhythms sound lower)
+    pitch(rel){
+      let c = 0; BANDS.forEach((b, i) => c += (rel[b]||0) * i);
+      const steps = [0, 2, 4, 7, 9, 12, 14, 16];            // major pentatonic, no clashing notes
+      const x = Math.min(0.999, Math.max(0, (c - 0.6) / 1.8));
+      return 130.81 * Math.pow(2, steps[Math.floor(x * steps.length)] / 12);   // from C3 upward
+    },
+    update(relA, relB, sim, inSync){
+      if(!this.n || this.n.silent) return;
+      const t = this.ctx.currentTime;
+      const fa = this.pitch(relA), fb = this.pitch(relB), mid = (fa + fb) / 2;
+      const pull = Math.pow(Math.min(1, Math.max(0, (sim - 0.6) / (SYNC_THRESHOLD - 0.6))), 2);
+      const set = (v, f) => { v.o1.frequency.setTargetAtTime(f, t, 1.5); v.o2.frequency.setTargetAtTime(f, t, 1.5); };
+      set(this.n.a, fa + (mid - fa) * pull);
+      set(this.n.b, fb + (mid - fb) * pull);
+      [1, 1.5, 2, 3].forEach((r, i) => this.n.chord[i].frequency.setTargetAtTime(mid * r, t, 2));
+      this.n.bloom.gain.setTargetAtTime(inSync ? 0.14 : 0, t, inSync ? 2.5 : 3);
+    },
+    // in sync: a soft, low singing-bowl swell instead of a bright chime
+    chime(){
+      if(!this.ctx || !this.n) return;
+      const c = this.ctx, t = c.currentTime, verb = this.reverb();
+      [261.63, 392.0, 523.25, 659.25].forEach((f, i) => {
+        const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+        const g = c.createGain();
+        const at = t + i * 0.25;
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(0.05, at + 1.2);       // slow, gentle arrival
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 7);  // long, soft fade
+        o.connect(g); g.connect(this.ctx.destination); g.connect(verb);
+        o.start(at); o.stop(at + 7.2);
+      });
+    },
+    // eyes cue: a clear bell melody, louder than everything else and played twice,
+    // plus a calm spoken instruction. up = open your eyes, down = close your eyes
+    cue(up){
+      if(!this.ctx) return;
+      const c = this.ctx, verb = this.reverb();
+      const notes = up ? [523.25, 659.25, 783.99, 1046.5] : [1046.5, 783.99, 659.25, 523.25];
+      [0, 1.6].forEach(rep => notes.forEach((f, i) => {
+        const at = c.currentTime + rep + i * 0.28;
+        [1, 2.76].forEach((h, hi) => {                         // bell: tone + a soft overtone
+          const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f * h;
+          const g = c.createGain();
+          g.gain.setValueAtTime(0, at);
+          g.gain.linearRampToValueAtTime(hi ? CUE_VOLUME * 0.25 : CUE_VOLUME, at + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + 1.4);
+          o.connect(g); g.connect(c.destination); g.connect(verb);
+          o.start(at); o.stop(at + 1.5);
+        });
+      }));
+      if(CUE_VOICE && 'speechSynthesis' in window){
+        setTimeout(()=>{
+          try{
+            const u = new SpeechSynthesisUtterance(up ? 'Please open your eyes.' : 'Please close your eyes.');
+            u.rate = 0.85; u.pitch = 1; u.volume = 0.9;
+            speechSynthesis.cancel(); speechSynthesis.speak(u);
+          }catch(e){}
+        }, 3400);
+      }
+    },
+    // softer while people are writing
+    quiet(on){
+      if(!this.n || this.n.silent) return;
+      this.n.master.gain.setTargetAtTime(on ? SOUND_VOLUME*0.25 : SOUND_VOLUME, this.ctx.currentTime, 0.8);
+    },
+    stop(){
+      if(!this.n) return;
+      if(this.n.silent){ this.n = null; return; }
+      const n = this.n, t = this.ctx.currentTime; this.n = null;
+      n.master.gain.setTargetAtTime(0, t, 1.2);
+      setTimeout(()=>{ try{ [n.a.o1, n.a.o2, n.a.lfo, n.b.o1, n.b.o2, n.b.lfo, ...n.chord].forEach(o => o.stop()); n.master.disconnect(); }catch(e){} }, 6000);
+    }
+  };
+
+  /* =====================================================================
+     PROJECTORS: projection.html?p=a and ?p=b, opened in other windows of
+     this same browser, follow the machine through a BroadcastChannel.
+     When a projector is open, portraits and films are made wide (16:9).
+     ===================================================================== */
+  const proj = {
+    bc: ('BroadcastChannel' in window) ? new BroadcastChannel('persona-machine') : null,
+    lastHello: 0, lastLive: 0,
+    snap: { a:{ mode:'idle' }, b:{ mode:'idle' } },
+    connected(){ return performance.now() - this.lastHello < 10000; },
+    set(k, s, replace){
+      this.snap[k] = replace ? { ...s } : { ...this.snap[k], ...s };
+      if(this.bc) this.bc.postMessage({ t:'state', k, s:this.snap[k] });
+      this.post({ state:{ k, s:this.snap[k] } });
+    },
+    // the same messages also go through the website, for projectors on another computer
+    lastPost: 0,
+    post(body){
+      if(!REMOTE_SCREENS || !accessToken) return;
+      fetch('/api/show', { method:'POST', headers: authHeaders({ 'Content-Type':'application/json' }), body: JSON.stringify(body) }).catch(()=>{});
+    },
+    reset(){ PEOPLE.forEach(k=> this.set(k, { mode:'idle' }, true)); },
+    // live brainwaves for the projectors, about 15 times a second
+    live(phase, res, rec, sync){
+      const now = performance.now();
+      const local = this.bc && this.connected() && now - this.lastLive >= 66;
+      const remote = REMOTE_SCREENS && now - this.lastPost >= 500;      // twice a second over the internet
+      if(!local && !remote) return;
+      if(local) this.lastLive = now;
+      const msg = { t:'live', phase, sync: sync.smooth, inSync: sync.inSync };
+      PEOPLE.forEach(k=>{
+        const e = P[k].eeg;
+        let wave = null;
+        if(e.count[1] >= 256 || e.count[2] >= 256){
+          const x1 = lastN(e, 1, 256), x2 = lastN(e, 2, 256);
+          const x = Array.from(x1, (v,i)=> (v + x2[i]) / 2);
+          const m = x.reduce((s,v)=>s+v,0) / x.length;
+          wave = []; for(let i=0; i<x.length; i+=2) wave.push(x[i] - m);
+        }
+        msg[k] = { wave, rel: res[k].rel, ref: rec[k].personal || null };
+      });
+      if(local) this.bc.postMessage(msg);
+      if(remote){ this.lastPost = now; this.post({ live: msg }); }
+    }
+  };
+  if(proj.bc) proj.bc.onmessage = ev=>{
+    const m = ev.data || {};
+    if(m.t === 'hello'){
+      proj.lastHello = performance.now();
+      PEOPLE.forEach(k=> proj.bc.postMessage({ t:'state', k, s:proj.snap[k] }));
+    }
+  };
+
+  /* =====================================================================
+     NEURAL SCAN SCREEN (two participants + live sync meter)
+     ===================================================================== */
+  PEOPLE.forEach(k=>{
+    $(`sensors-${k}`).innerHTML = CH_NAMES.map((n,i)=>`<div class="sensor"><span class="led-dot" id="sensor-${k}-${i}"></span>${n}</div>`).join('');
+    $(`bands-${k}`).innerHTML = BANDS.map(b=>`
+      <div class="band-name">${b}</div>
+      <div class="band-track"><div class="band-fill" id="fill-${k}-${b}"></div><div class="band-ref" id="ref-${k}-${b}"></div></div>
+      <div class="band-val" id="val-${k}-${b}">·</div>`).join('');
+  });
+  $('sync-mark').style.left = (SYNC_THRESHOLD * 100) + '%';
+
+  const waveCanvas = $('wave-canvas');
+  const scan = { active:false, phase:'idle', startAt:0, resolve:null, raf:0 };
+
+  function showConnectOverlay(msg){
+    $('connect-msg').textContent = msg || (SOLO ? 'turn on the Muse headband, then connect it.' : PARTNER_REMOTE && !remoteLive()
+      ? 'connect muse A here. muse B: open annale22.com/muse-partner.html on the second device and connect it there.'
+      : 'turn on both Muse headbands, then connect them one at a time.');
+    $('connect-overlay').classList.add('show');
+    $('scan-start').style.display = 'none';
+    updateSourceUI();
+    scan.phase = 'waiting';
+  }
+  $('connect-a').addEventListener('click', ()=> connectMuse('a'));
+  $('connect-b').addEventListener('click', ()=> connectMuse('b'));
+  $('sim-b-btn').addEventListener('click', ()=>{ P.b.source = 'sim'; P.b.sim.start(); updateSourceUI(); if(!needsConnecting().length) $('connect-overlay').classList.remove('show'); });
+  $('use-sim-btn').addEventListener('click', ()=>{
+    PEOPLE.forEach(k=>{ P[k].source = 'sim'; P[k].sim.start(); });
+    updateSourceUI(); $('connect-overlay').classList.remove('show');
+  });
+
+  // four lanes: A forehead, A behind the ears, B forehead, B behind the ears
+  function drawWaves(){
+    const w = waveCanvas.clientWidth, h = waveCanvas.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    if(waveCanvas.width !== Math.round(w*dpr)){ waveCanvas.width = Math.round(w*dpr); waveCanvas.height = Math.round(h*dpr); }
+    const ctx = waveCanvas.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,w,h);
+    const lanes = [['a',[1,2],'A · forehead'],['a',[0,3],'A · ears'],['b',[1,2],'B · forehead'],['b',[0,3],'B · ears']].filter(l => PEOPLE.includes(l[0]));
+    const lane = h / lanes.length;
+    lanes.forEach(([k, chs, label], li)=>{
+      const mid = lane*li + lane/2, e = P[k].eeg;
+      ctx.strokeStyle = '#1e2a2e'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0,mid); ctx.lineTo(w,mid); ctx.stroke();
+      ctx.fillStyle = '#3f4d52'; ctx.font = '10px Space Mono, monospace';
+      ctx.fillText(label, 4, lane*li + 12);
+      if(e.count[chs[0]] < 8) return;
+      const x1 = lastN(e, chs[0], BUF), x2 = lastN(e, chs[1], BUF);
+      const x = x1.map((v,i)=> (v + x2[i]) / 2);
+      let mean = 0; for(const v of x) mean += v; mean /= BUF;
+      const scale = (lane/2) / 100;
+      ctx.strokeStyle = PERSON[k].color; ctx.globalAlpha = li % 2 ? 0.6 : 1; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for(let i=0;i<BUF;i++){
+        const px = i / (BUF-1) * w;
+        const py = mid - Math.max(-lane/2, Math.min(lane/2, (x[i]-mean)*scale));
+        i ? ctx.lineTo(px,py) : ctx.moveTo(px,py);
+      }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    });
+  }
+
+  function updateBars(k, rel, ref){
+    for(const b of BANDS){
+      $(`fill-${k}-${b}`).style.width = Math.min(100, rel[b]/0.6*100) + '%';
+      $(`ref-${k}-${b}`).style.left = Math.min(100, ref[b]/0.6*100) + '%';
+      $(`val-${k}-${b}`).textContent = (rel[b]*100).toFixed(0) + '%';
+    }
+  }
+
+  const fmtTime = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+
+  // runs the scan for both participants at the same time:
+  //   1. BASELINE: both rest, eyes open (each person's own "normal")
+  //   2. READING: each holds their own words in mind
+  // All the while the page listens for the moments their patterns meet.
+  // Order of the scan:
+  //   1. baselines (resting, eyes open)
+  //   2. writing: EEG keeps recording while each person types their words.
+  //      Only the PAUSES are kept: moments when it is that person's turn,
+  //      no key has been pressed for PAUSE_SECONDS and no blink in the last second.
+  //      (typing and eye movement make muscle noise far stronger than brainwaves)
+  //   3. holding: everyone holds their words in mind, still, for SCAN_SECONDS
+  //   The final reading combines the writing pauses and the holding phase,
+  //   each compared with that person's own baseline.
+  const writing = { lastKeyAt: -1e9, focusAt: -1e9, turn: null };
+  PEOPLE.forEach(k=>{
+    const box = $(`intent-${k}`);
+    box.addEventListener('keydown', ()=>{ writing.lastKeyAt = performance.now(); });
+    box.addEventListener('focus', ()=>{ writing.turn = k; writing.focusAt = performance.now(); });
+    box.addEventListener('blur', ()=>{ if(writing.turn === k) writing.turn = null; });
+  });
+
+  $('scan-start').addEventListener('click', ()=>{ if(scan.phase === 'ready') scan.go = true; });
+  window.addEventListener('keydown', e=>{
+    if(e.code === 'Space' && scan.phase === 'ready' && scanScreen.classList.contains('active')){ e.preventDefault(); scan.go = true; }
+  });
+
+  function runScan(){
+    return new Promise(resolve=>{
+      scan.active = true; scan.resolve = resolve; scan.go = false;
+      $('scan-start').style.display = 'none';
+      const sid = session;
+      const rec = {};
+      scan.closedCue = false; scan.eyesClosed = false;
+      PEOPLE.forEach(k=> rec[k] = { baseFrames:[], closedFrames:[], pauseFrames:[], frames:[], baseBlinks:0, blinks:0, personal:null,
+                                    pauseSeconds:0, pauses:0, inPause:false, writingSeconds:0 });
+      const sync = { rel:{}, smooth:0.5, holdFrom:null, inSync:false, seconds:0, moments:0, peak:0, sum:0, n:0, series:[] };
+      let intents = { a:'', b:'' };
+      $('scan-progress').style.width = '0%';
+      $('scan-phase').textContent = '';
+      $('sync-state').textContent = '';
+      $('scan-panel').classList.remove('in-sync');
+      const anySim = PEOPLE.some(k => P[k].source === 'sim');
+      $('scan-hint').textContent = anySim ? (SOLO ? 'simulated signal · D T A B G steer the signal' : 'simulated signal · D T A B G steer A · shift + key steers B · S: B follows A') : '';
+      $('scan-instruction').textContent = 'relax · eyes open · stay still';
+      $('connect-overlay').classList.remove('show');
+      showScreen(scanScreen);
+      sound.start();
+      PEOPLE.forEach(k=> proj.set(k, { mode:'listen' }, true));
+
+      PEOPLE.forEach(k=>{ if(P[k].source === 'sim'){ P[k].sim.start(); P[k].sim.force = null; P[k].sim.neutral(); } });
+      followB = false;
+      if(needsConnecting().length) showConnectOverlay();
+      else { scan.phase = 'settling'; scan.startAt = performance.now(); }
+
+      const total = BASELINE_SECONDS + SCAN_SECONDS;
+      const bothLive = () => PEOPLE.every(k => signalLive(P[k].eeg));
+      let lastT = performance.now();
+
+      const startWriting = ()=>{
+        scan.phase = 'writing';
+        sound.quiet(true);
+        PEOPLE.forEach(k=>{ if(P[k].source === 'sim' && !P[k].sim.force) P[k].sim.newMood(); });
+        writing.lastKeyAt = -1e9; writing.focusAt = performance.now(); writing.turn = null;
+        $('intent-listen').textContent = '';
+        askIntents().then(words=>{
+          if(sid !== session || !scan.active) return;
+          intents = words;
+          // back to the scan screen: a short settle, then hold the words in mind
+          showScreen(scanScreen);
+          sound.quiet(false);
+          scan.phase = 'holdSettle'; scan.startAt = performance.now();
+          PEOPLE.forEach(k=>{ if(P[k].source === 'sim' && !P[k].sim.force) P[k].sim.newMood(); });
+          if(P.b.source === 'sim' && P.a.source === 'sim' && !P.b.sim.force && Math.random() < 0.4) P.b.sim.copyFrom(P.a.sim);
+        });
+      };
+
+      const loop = ()=>{
+        if(!scan.active) return;
+        if(sid !== session){ scan.active = false; sound.stop(); return; }
+        const now = performance.now(), dt = Math.min(0.2, (now - lastT) / 1000); lastT = now;
+        drawWaves();
+        if(followB && P.b.source === 'sim') P.b.sim.copyFrom(P.a.sim);
+        const res = {};
+        PEOPLE.forEach(k=>{
+          res[k] = analyze(P[k].eeg);
+          res[k].quality.forEach((q,i)=>{ $(`sensor-${k}-${i}`).className = 'led-dot ' + (q === 'good' ? 'on' : q === 'noisy' ? 'warn' : 'bad'); });
+          updateBars(k, res[k].rel, rec[k].personal || REF);
+        });
+        const goodSignal = k => signalLive(P[k].eeg) && res[k].quality.filter(q => q === 'good').length >= 2;
+
+        // ---- sync: how alike are the two patterns right now? ----
+        // each pattern is smoothed over about 1.5 s first, so single noisy moments don't count
+        PEOPLE.forEach(k=>{
+          if(!sync.rel[k]) sync.rel[k] = { ...res[k].rel };
+          for(const b of BANDS) sync.rel[k][b] += (res[k].rel[b] - sync.rel[k][b]) * Math.min(1, dt / 1.5);
+        });
+        const s = SOLO ? 0.5 : similarity(sync.rel.a, sync.rel.b);     // one visitor: no partner to sync with
+        sync.smooth += (s - sync.smooth) * Math.min(1, dt * 3);
+        const recording = scan.phase === 'baseline' || scan.phase === 'reading';
+        if(!SOLO && recording && bothLive() && sync.smooth >= SYNC_THRESHOLD){
+          if(sync.holdFrom === null) sync.holdFrom = now;
+          if(!sync.inSync && now - sync.holdFrom >= SYNC_HOLD_SECONDS*1000){
+            sync.inSync = true; sound.chime();
+            if(scan.phase === 'reading') sync.moments++;
+          }
+        } else { sync.holdFrom = null; sync.inSync = false; }
+        $('sync-fill').style.width = (sync.smooth * 100).toFixed(1) + '%';
+        $('sync-val').textContent = Math.round(sync.smooth * 100) + '%';
+        $('scan-panel').classList.toggle('in-sync', sync.inSync);
+        if(!SOLO) sound.update(sync.rel.a, sync.rel.b, sync.smooth, sync.inSync);
+        proj.live(scan.phase === 'baseline' && scan.eyesClosed ? 'baselineClosed' : scan.phase, res, rec, sync);
+
+        if(scan.phase === 'waiting' && !needsConnecting().length && bothLive()){
+          $('connect-overlay').classList.remove('show');
+          scan.phase = 'settling'; scan.startAt = performance.now();
+        }
+        if(scan.phase === 'settling' && now - scan.startAt > 1500){
+          if(AUTO_START){ scan.phase = 'baseline'; scan.startAt = now; }
+          else { scan.phase = 'ready'; scan.go = false; $('scan-start').style.display = ''; }
+        }
+        if(scan.phase === 'ready'){
+          // live signal is shown, nothing is recorded yet. Recording starts by itself
+          // once BOTH people are wearing their headband (enough green sensors) for a few
+          // seconds in a row, or straight away with the button / space bar.
+          const good = k => res[k].quality.filter(q => q === 'good').length;
+          const worn = PEOPLE.every(k => signalLive(P[k].eeg) && good(k) >= WORN_SENSORS);
+          if(worn){ if(!scan.wornSince) scan.wornSince = now; } else scan.wornSince = 0;
+          const held = scan.wornSince ? (now - scan.wornSince) / 1000 : 0;
+          $('scan-phase').textContent = 'get ready';
+          $('scan-instruction').textContent = SOLO
+            ? (worn ? `headband on · starting in ${Math.max(0, Math.ceil(WORN_HOLD_SECONDS - held))} s · stay still`
+                    : `put on the headband · waiting for good contact (${good('a')}/4 sensors) · or press start`)
+            : worn
+            ? `both headbands on · starting in ${Math.max(0, Math.ceil(WORN_HOLD_SECONDS - held))} s · stay still`
+            : `put on the headbands · waiting for good contact (A ${good('a')}/4 · B ${good('b')}/4 sensors) · or press start`;
+          if(worn && held >= WORN_HOLD_SECONDS) scan.go = true;
+          if(scan.go){
+            scan.wornSince = 0;
+            scan.go = false; $('scan-start').style.display = 'none';
+            scan.phase = 'baseline'; scan.startAt = now;
+          }
+        }
+
+        // ---- writing: keep only the pauses between words ----
+        if(scan.phase === 'writing'){
+          const quietFor = now - Math.max(writing.lastKeyAt, writing.focusAt);
+          PEOPLE.forEach(k=>{
+            const r = rec[k];
+            const blink = detectBlink(P[k].eeg);
+            const myTurn = writing.turn === k;
+            if(myTurn) r.writingSeconds += dt;
+            const pausing = myTurn && quietFor >= PAUSE_SECONDS*1000 && !blink &&
+                            now - P[k].eeg.lastBlinkAt >= 1000 && goodSignal(k);
+            if(pausing){
+              if(!r.inPause){ r.inPause = true; r.pauses++; }
+              r.pauseFrames.push(res[k].rel);
+              r.pauseSeconds += dt;
+            } else if(!myTurn || quietFor < PAUSE_SECONDS*1000) r.inPause = false;
+          });
+          $('intent-listen').textContent = WRITING_EEG
+            ? (SOLO ? `listening between your words · ${Math.round(rec.a.pauseSeconds)} s`
+                    : `listening between your words · A ${Math.round(rec.a.pauseSeconds)} s · B ${Math.round(rec.b.pauseSeconds)} s`)
+            : '';
+        }
+
+        if(scan.phase === 'holdSettle' && now - scan.startAt > HOLD_SETTLE_SECONDS*1000){ scan.phase = 'reading'; scan.startAt = now; }
+        if(scan.phase === 'holdSettle'){
+          $('scan-phase').textContent = '03 · holding your words';
+          $('scan-instruction').textContent = 'hands still · rest your eyes on the screen · hold your own words in mind';
+        }
+
+        if(recording){
+          const isBase = scan.phase === 'baseline';
+          const elapsed0 = (now - scan.startAt) / 1000;
+          // second half of the baseline: eyes closed. A soft tone marks the change and the end,
+          // because nobody can read the screen with their eyes closed.
+          const closed = isBase && elapsed0 >= EYES_OPEN_SECONDS;
+          if(closed && !scan.closedCue){ scan.closedCue = true; sound.cue(false); }
+          scan.eyesClosed = closed;
+          const left = Math.max(0, Math.ceil((closed ? BASELINE_SECONDS : EYES_OPEN_SECONDS) - elapsed0));
+          $('scan-phase').textContent = isBase ? (closed ? '01 · baseline · eyes closed' : '01 · baseline · eyes open') : '03 · holding your words';
+          const poor = PEOPLE.filter(k => res[k].quality.filter(q => q === 'good').length < 2);
+          if(!bothLive()){
+            $('scan-instruction').textContent = SOLO ? 'waiting for the signal…' : 'waiting for both signals…';
+          } else {
+            $('scan-instruction').textContent = poor.length
+              ? (SOLO ? 'adjust the headband, sensors need skin contact' : `adjust ${poor.map(k=>k.toUpperCase()).join(' and ')}'s headband, sensors need skin contact`)
+              : isBase ? (closed ? `close your eyes now · relax · a bell and a voice will tell you to open them · ${left} s`
+                                 : `keep your eyes open · look softly at the screen · breathe normally · stay still · ${left} s`)
+                       : SOLO ? 'hold your own words in mind · hands still, soft gaze' : 'hold your own words in mind · hands still, soft gaze · a soft bell sounds when your two minds meet';
+            PEOPLE.forEach(k=>{
+              const r = rec[k];
+              if(isBase && closed){ r.closedFrames.push(res[k].rel); }
+              else if(isBase){ r.baseFrames.push(res[k].rel); if(detectBlink(P[k].eeg)) r.baseBlinks++; }
+              else { r.frames.push(res[k].rel); if(detectBlink(P[k].eeg)) r.blinks++; }
+            });
+            if(!isBase){
+              sync.sum += sync.smooth; sync.n++; sync.peak = Math.max(sync.peak, sync.smooth);
+              if(sync.inSync) sync.seconds += dt;
+              sync.series.push(sync.smooth);
+            }
+          }
+          $('sync-state').textContent = sync.inSync ? '✦ in sync ✦' : (!isBase && sync.seconds > 0 ? `in sync for ${fmtTime(sync.seconds)}` : 'listening for sync');
+          const elapsed = (now - scan.startAt) / 1000;
+          const done = isBase ? elapsed : BASELINE_SECONDS + elapsed;
+          $('scan-progress').style.width = Math.min(100, done/total*100) + '%';
+
+          if(isBase && elapsed >= BASELINE_SECONDS){
+            sound.cue(true);                         // "open your eyes"
+            // writing and holding happen with eyes open, so they are compared with the eyes-open half
+            PEOPLE.forEach(k=> rec[k].personal = averageFrames(rec[k].baseFrames));
+            startWriting();
+          } else if(!isBase && elapsed >= SCAN_SECONDS){
+            scan.active = false;
+            sound.stop();
+            $('scan-panel').classList.remove('in-sync');
+            const out = {};
+            PEOPLE.forEach(k=>{ out[k] = summarize(rec[k]); });
+            out.sync = {
+              seconds: sync.seconds, fraction: Math.min(1, sync.seconds / SCAN_SECONDS),
+              moments: sync.moments, peak: sync.peak, mean: sync.n ? sync.sum / sync.n : 0
+            };
+            resolve({ pr: out, intents });
+            return;
+          }
+        }
+        scan.raf = requestAnimationFrame(loop);
+      };
+      loop();
+    });
+  }
+
+  /* =====================================================================
+     READING → PROMPTS (each person from their own baseline, mirrored by sync)
+     ===================================================================== */
+  function currentBaseline(){
+    let hist = [];
+    try{ hist = JSON.parse(localStorage.getItem('im-baseline') || '[]'); }catch(e){}
+    if(hist.length < 3) return { ...REF };
+    const avg = {}; for(const b of BANDS) avg[b] = hist.reduce((s,h)=>s+h[b],0)/hist.length;
+    const out = {}; for(const b of BANDS) out[b] = 0.5*REF[b] + 0.5*avg[b];
+    return out;
+  }
+  function addToBaseline(rel){
+    try{
+      const hist = JSON.parse(localStorage.getItem('im-baseline') || '[]');
+      hist.push(rel); while(hist.length > 30) hist.shift();
+      localStorage.setItem('im-baseline', JSON.stringify(hist));
+    }catch(e){}
+  }
+  function averageFrames(frames){
+    if(!frames || !frames.length) return null;
+    const avg = {}; for(const b of BANDS) avg[b] = 0;
+    for(const f of frames) for(const b of BANDS) avg[b] += f[b]/frames.length;
+    return avg;
+  }
+  // r = one person's recording: baseline, writing pauses, holding
+  function summarize(r){
+    const base = r.baseFrames.length > 120 ? averageFrames(r.baseFrames) : null;
+    const holdAvg = averageFrames(r.frames);
+    const useWriting = WRITING_EEG && r.pauseSeconds >= MIN_PAUSE_SECONDS && r.pauseFrames.length > 0;
+    const pauseAvg = useWriting ? averageFrames(r.pauseFrames) : null;
+    // the final reading: writing pauses and holding, weighted by WRITING_WEIGHT
+    let avg;
+    if(pauseAvg && holdAvg){ avg = {}; for(const b of BANDS) avg[b] = WRITING_WEIGHT*pauseAvg[b] + (1-WRITING_WEIGHT)*holdAvg[b]; }
+    else avg = pauseAvg || holdAvg || { ...REF };
+    // the film follows the order of the visit: the first parts come from the
+    // writing pauses, the last parts from holding the words in mind
+    const chunks = (frames, n) => {
+      const out = [];
+      for(let k=0; k<n; k++){
+        const a = Math.floor(frames.length*k/n), z = Math.floor(frames.length*(k+1)/n);
+        out.push(averageFrames(frames.slice(a, z)) || avg);
+      }
+      return out;
+    };
+    let segments;
+    if(pauseAvg && FILM_PARTS >= 2){
+      const nw = Math.floor(FILM_PARTS/2);
+      segments = [...chunks(r.pauseFrames, nw), ...chunks(r.frames, FILM_PARTS - nw)];
+    } else segments = chunks(r.frames.length ? r.frames : r.pauseFrames, FILM_PARTS);
+    let cv = 0;
+    if(r.frames.length > 10){
+      const s = r.frames.map(f=>f.alpha + f.theta);
+      const m = s.reduce((a,v)=>a+v,0)/s.length;
+      const sd = Math.sqrt(s.reduce((a,v)=>a+(v-m)**2,0)/s.length);
+      cv = m ? sd/m : 0;
+    }
+    const closedAvg = averageFrames(r.closedFrames);
+    // how much alpha rose with eyes closed (a classic check that the headband reads real brain activity)
+    const eyesClosedAlpha = (closedAvg && base && base.alpha) ? closedAvg.alpha / base.alpha : null;
+    return { base, avg, segments, blinks: r.blinks, baseBlinks: r.baseBlinks, variability: cv, seconds: SCAN_SECONDS, eyesClosedAlpha,
+             writing: { used: !!pauseAvg, pauseSeconds: r.pauseSeconds, pauses: r.pauses, writingSeconds: r.writingSeconds } };
+  }
+  function rank(values, ref){
+    return BANDS.map(b=>({ b, s: values[b]/Math.max(ref[b], 1e-6) })).sort((x,y)=>y.s-x.s);
+  }
+  const pct = s => (s >= 1 ? '+' : '-') + Math.round(Math.abs(s-1)*100) + '%';
+  const refOf = reading => reading.base || currentBaseline();
+
+  // shared: { dom, sec, level: 'mirrored' | 'echoing' | 'apart' }
+  function interpret(k, reading, intent, shared){
+    const personal = !!reading.base;
+    const ref = refOf(reading);
+    const scores = rank(reading.avg, ref);
+    const dom = scores[0], sec = scores[1];
+    const strength = dom.s >= 1.6 ? 'intensely' : dom.s >= 1.2 ? '' : 'subtly';
+    const blinkPerMin = reading.blinks / (reading.seconds/60);
+    const glitchy = blinkPerMin > 25;
+    const shifting = reading.variability > 0.25;
+    const L = shared.level;
+
+    // the more the pair was in sync, the more their two worlds become one
+    let portrait;
+    if(intent){
+      const main = L === 'mirrored' ? VOCAB[shared.dom].light : VOCAB[dom.b].light;
+      const touch = L === 'apart' ? VOCAB[sec.b].light : VOCAB[shared.sec].light;
+      portrait = `${main}, with a touch of ${touch}`;
+    } else {
+      const place = L === 'mirrored' ? VOCAB[shared.dom].portrait : VOCAB[dom.b].portrait;
+      const accent = L === 'apart' ? VOCAB[sec.b].accent : VOCAB[shared.sec].accent;
+      portrait = `${place}, accented by ${accent}`;
+      if(shifting) portrait += ', shifting dappled light through moving leaves';
+    }
+    if(strength === 'subtly') portrait += ', soft muted tones';
+    if(strength === 'intensely') portrait += ', bright clear light';
+    if(glitchy) portrait += ', light rain falling';
+    portrait += `, ${SOLO ? SOLO_TURN : PERSON[k].turn}`;
+    const portraitShown = intent ? `as “${intent}”, ${portrait}` : portrait;
+    portrait += `. ${REALISM}. ${BEAUTY_FILTERS[BEAUTY_FILTER_LEVEL] || ''}`;
+
+    const scenes = reading.segments.map(seg=>{
+      const sr = rank(seg, ref);
+      const lightB = L === 'mirrored' ? shared.dom : sr[0].b;
+      let m;
+      if(intent) m = `${VOCAB[sr[0].b].energy}, ${VOCAB[lightB].light}, the camera follows the action in one continuous shot`;
+      else {
+        m = `${VOCAB[sr[0].b].motion}, ${VOCAB[L === 'apart' ? sr[1].b : shared.sec].motionAccent}, ${FILM_CAMERA}`;
+        if(glitchy) m += ', light rain falling';
+      }
+      return { band: sr[0].b, change: sr[0].s, motion: m };
+    });
+
+    const state = [strength, VOCAB[dom.b].state].filter(Boolean).join(' ');
+    const vs = personal ? 'vs own resting baseline' : 'vs typical resting level';
+    // what visitors see: raw EEG numbers only (the word "state" stays in the archive record)
+    const change = b => pct(scores.find(x=>x.b === b).s);
+    const data = `${dom.b} ${pct(dom.s)}`;
+    const allBands = BANDS.map(b=> `${b} ${change(b)}`).join(' · ');
+    return { k, state, data, allBands, dominant: dom.b, secondary: sec.b, portrait, portraitShown, scenes,
+             intent: intent || '', personal,
+             writing: reading.writing, eyesClosedAlpha: reading.eyesClosedAlpha,
+             meta: `${allBands} ${vs} · ${reading.blinks} blinks` + (reading.writing && reading.writing.used ? ` · ${Math.round(reading.writing.pauseSeconds)} s of writing pauses` : '') };
+  }
+
+  function interpretPair(pr, intents){
+    // one visitor: their own strongest bands lead (level 'apart' = no partner blended in)
+    if(SOLO){
+      const sc = rank(pr.a.avg, refOf(pr.a));
+      const shared = { dom: sc[0].b, sec: sc[1].b, level: 'apart' };
+      return { shared, sync: pr.sync, a: interpret('a', pr.a, intents.a, shared) };
+    }
+    // the pair's combined change from their own baselines
+    const ra = refOf(pr.a), rb = refOf(pr.b);
+    const both = {}; BANDS.forEach(b=> both[b] = (pr.a.avg[b]/Math.max(ra[b],1e-6) + pr.b.avg[b]/Math.max(rb[b],1e-6)) / 2);
+    const order = BANDS.slice().sort((x,y)=> both[y] - both[x]);
+    const f = pr.sync.fraction;
+    const shared = { dom: order[0], sec: order[1], level: f >= MIRROR_FULL ? 'mirrored' : f >= MIRROR_SOME ? 'echoing' : 'apart' };
+    return {
+      shared, sync: pr.sync,
+      a: interpret('a', pr.a, intents.a, shared),
+      b: interpret('b', pr.b, intents.b, shared),
+    };
+  }
+
+  const LEVEL_TEXT = { mirrored:'portraits mirrored', echoing:'portraits echoing', apart:'portraits apart' };
+  function showReading(R){
+    return new Promise(resolve=>{
+      PEOPLE.forEach(k=>{
+        const r = R[k];
+        $(`state-${k}`).textContent = r.data;
+        $(`meta-${k}`).textContent = r.meta;
+        $(`words-${k}`).textContent = r.intent ? `“${r.intent}”` : '';
+        $(`portrait-${k}`).textContent = r.portraitShown;
+      });
+      const s = R.sync;
+      $('sync-summary').textContent = SOLO ? '' : `in sync ${fmtTime(s.seconds)} of ${fmtTime(SCAN_SECONDS)} (${Math.round(s.fraction*100)}%) · ${s.moments} moment${s.moments === 1 ? '' : 's'} · ${LEVEL_TEXT[R.shared.level]}`;
+      showScreen(readingScreen);
+      let left = READING_SECONDS;
+      const tick = ()=>{ $('reading-countdown').textContent = `synthesizing in ${left}… (tap to skip)`; };
+      tick();
+      const iv = setInterval(()=>{ left--; if(left <= 0) done(); else tick(); }, 1000);
+      const done = ()=>{ clearInterval(iv); readingScreen.removeEventListener('click', done); resolve(); };
+      readingScreen.addEventListener('click', done);
+    });
+  }
+
+
+  /* =====================================================================
+     STATIC NOISE (one loop per canvas, never stacks)
+     ===================================================================== */
+  function makeStatic(canvas){
+    const st = { on:false, running:false };
+    st.start = ()=>{
+      st.on = true;
+      if(st.running) return;
+      st.running = true;
+      const ctx = canvas.getContext('2d');
+      let img = null;
+      const frame = ()=>{
+        if(!st.on){ st.running = false; return; }
+        const w = canvas.clientWidth|0, h = canvas.clientHeight|0;
+        if(w && h){
+          if(canvas.width !== w || canvas.height !== h){ canvas.width = w; canvas.height = h; img = null; }
+          if(!img) img = ctx.createImageData(w,h);
+          const d = img.data;
+          for(let i=0;i<d.length;i+=4){ const v = Math.random()*255; d[i]=v; d[i+1]=v; d[i+2]=v; d[i+3]=35; }
+          ctx.putImageData(img,0,0);
+        }
+        requestAnimationFrame(frame);
+      };
+      frame();
+    };
+    st.stop = ()=>{ st.on = false; };
+    return st;
+  }
+  const statics = { '2a':makeStatic($('static-2a')), '2b':makeStatic($('static-2b')), '3a':makeStatic($('static-3a')), '3b':makeStatic($('static-3b')) };
+  const allStatic = on => Object.values(statics).forEach(s=> on ? s.start() : s.stop());
+
+  /* =====================================================================
+     DASHBOARD
+     ===================================================================== */
+  async function refreshStats(){
+    try{
+      const res = await fetch('/api/stats');
+      if(!res.ok) return;
+      const data = await res.json();
+      $('stat-participants').textContent = String(data.participants ?? 0).padStart(3,'0');
+      $('stat-portraits').textContent = String(data.portraits ?? 0).padStart(3,'0');
+      $('stat-videos').textContent = String(data.videos ?? 0).padStart(3,'0');
+    } catch(err){}
+  }
+  function logSession(stage, url){
+    fetch('/api/log-session', {
+      method:'POST', headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({ stage, url })
+    }).then(refreshStats).catch(()=>{});
+  }
+
+  /* =====================================================================
+     BOTH PARTICIPANTS' OWN WORDS
+     ===================================================================== */
+  const intentScreen = $('intent');
+  function cleanIntent(t){
+    return String(t || '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, INTENT_MAX);
+  }
+  PEOPLE.forEach(k=> $(`intent-${k}`).addEventListener('input', ()=>{ $(`intent-count-${k}`).textContent = `${$(`intent-${k}`).value.length} / ${INTENT_MAX}`; }));
+  function askIntents(){
+    return new Promise(resolve=>{
+      PEOPLE.forEach(k=>{ $(`intent-${k}`).value = ''; $(`intent-count-${k}`).textContent = `0 / ${INTENT_MAX}`; });
+      $('archive-consent').checked = ARCHIVE_DEFAULT;
+      showScreen(intentScreen);
+      setTimeout(()=> $('intent-a').focus(), 50);
+      let idle;
+      const poke = ()=>{ clearTimeout(idle); idle = setTimeout(()=> finish(false), INTENT_IDLE_SECONDS*1000); };
+      const finish = keep=>{
+        clearTimeout(idle);
+        $('intent-go').onclick = $('intent-skip').onclick = null;
+        PEOPLE.forEach(k=> $(`intent-${k}`).removeEventListener('input', poke));
+        document.activeElement && document.activeElement.blur();
+        archive.on = $('archive-consent').checked;
+        resolve({ a: keep ? cleanIntent($('intent-a').value) : '', b: keep ? cleanIntent($('intent-b').value) : '' });
+      };
+      // Enter in A's box moves to B's box; Enter in B's box continues
+      $('intent-a').onkeydown = e=>{ if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); if(SOLO) finish(true); else $('intent-b').focus(); } };
+      $('intent-b').onkeydown = e=>{ if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); finish(true); } };
+      $('intent-go').onclick = ()=> finish(true);
+      $('intent-skip').onclick = ()=> finish(false);
+      PEOPLE.forEach(k=> $(`intent-${k}`).addEventListener('input', poke));
+      poke();
+    });
+  }
+
+  /* =====================================================================
+     ARCHIVE: identity-machine/videos/<day>/<pair>/a/ and /b/
+     ===================================================================== */
+  const archive = { on:false, day:'', id:'' };
+  function newArchiveVisitor(){
+    const d = new Date();
+    const pad = n => String(n).padStart(2,'0');
+    archive.day = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+    archive.id = `${pad(d.getHours())}${pad(d.getMinutes())}-${Math.random().toString(36).slice(2,6).padEnd(4,'0')}`;
+  }
+  function saveToArchive(body){
+    if(!archive.on) return;
+    fetch('/api/archive', {
+      method:'POST', headers: authHeaders({ 'Content-Type':'application/json' }),
+      body: JSON.stringify({ visitorId: archive.id, day: archive.day, ...body })
+    }).then(r=>r.json()).then(d=>{ if(!d.ok) console.warn('[archive]', d.error); }).catch(()=>{});
+  }
+
+  /* =====================================================================
+     MAIN FLOW
+     ===================================================================== */
+  let session = 0;      // bumps on reset, so late results from an old pair are ignored
+  let busy = false;
+  let photos = {};      // { a: dataURL, b: dataURL }
+
+  async function enterMachine(){
+    showScreen(floorScreen);
+    showStage(1);
+    dashboard.classList.add('active');
+    allStatic(true);
+    PEOPLE.forEach(k=>{ if(P[k].source === 'sim') P[k].sim.start(); });
+    updateSourceUI();
+    logSession('participant');
+    refreshStats();
+    // projectors on another computer: start them from a clean, idle wall
+    ['a','b'].forEach(k=> proj.post({ state:{ k, s:proj.snap[k] } }));
+
+    if(!window.isSecureContext){ flashError('this page needs to run on https:// (or localhost), camera won\'t work opened directly from a file.'); return; }
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ flashError('this browser has no camera API available'); return; }
+    try{
+      const stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'user' } });
+      video.srcObject = stream;
+      led1.classList.add('on');
+    } catch(err){
+      flashError('camera permission was blocked, check your browser\'s site settings');
+    }
+  }
+
+  function grabPhoto(){
+    const w = video.videoWidth, h = video.videoHeight;
+    hiddenCanvas.width = w; hiddenCanvas.height = h;
+    const ctx = hiddenCanvas.getContext('2d');
+    ctx.save(); ctx.translate(w,0); ctx.scale(-1,1);   // mirrored, as the visitor saw it
+    ctx.drawImage(video, 0, 0, w, h);
+    ctx.restore();
+    return hiddenCanvas.toDataURL('image/jpeg', 0.92);
+  }
+  function flashCapture(){
+    const f = document.createElement('div');
+    f.style.cssText = 'position:absolute;inset:0;background:#fff;z-index:9;opacity:.85;transition:opacity .5s';
+    captureScreen.appendChild(f); requestAnimationFrame(()=> f.style.opacity = 0); setTimeout(()=> f.remove(), 600);
+  }
+
+  captureScreen.addEventListener('click', async ()=>{
+    if(busy) return;
+    if(!video.videoWidth || !video.videoHeight) return;
+    sound.unlock();                       // browsers only allow sound after a tap
+    if(!photos.a){
+      photos.a = grabPhoto(); flashCapture();
+      if(!SOLO){
+        $('cap-1').textContent = 'participant B: step in front of the camera and tap';
+        return;
+      }
+    } else { photos.b = grabPhoto(); flashCapture(); }
+    busy = true;
+    const sid = session;
+    const shots = { ...photos };
+
+    newArchiveVisitor();
+    const { pr, intents } = await runScan();   // baselines → writing (pauses) → holding
+    if(sid !== session){ busy = false; return; }
+    const R = interpretPair(pr, intents);
+    const wide = LANDSCAPE || proj.connected();   // wide 16:9 portraits and films for the projectors
+    PEOPLE.forEach(k=>{
+      R[k].wide = wide;
+      proj.set(k, { mode:'reading', state:R[k].data, words:R[k].intent, meta:R[k].meta, level: SOLO ? '' : `in sync ${Math.round(R.sync.fraction*100)}% of holding time · ${LEVEL_TEXT[R.shared.level]}`, levelKey: SOLO ? '' : R.shared.level });
+    });
+    PEOPLE.forEach(k=> addToBaseline(pr[k].avg));
+    const info = k => ({ words:R[k].intent, state:R[k].state, meta:R[k].meta, personal:R[k].personal, writing:R[k].writing,
+                         eyesClosedAlpha: R[k].eyesClosedAlpha,
+                         source: P[k].source === 'remote' ? 'muse (2nd device)' : P[k].source === 'muse' ? 'muse' : 'simulated',
+                         parts:R[k].scenes.map(sc=>({ band:sc.band, change:sc.change })) });
+    saveToArchive({ kind:'info', info: SOLO ? { pair:false, gallery:'solo', a:info('a') } : { pair:true, a:info('a'), b:info('b'),
+      sync:{ seconds:R.sync.seconds, fraction:R.sync.fraction, moments:R.sync.moments, peak:R.sync.peak, mean:R.sync.mean, level:R.shared.level } } });
+    await showReading(R);
+    if(sid !== session){ busy = false; return; }
+
+    showScreen(floorScreen);
+    showStage(2);
+    $('cap-2').textContent = SOLO ? R.a.data : `A: ${R.a.data} · B: ${R.b.data} · in sync ${Math.round(R.sync.fraction*100)}%`;
+    $('cap-3').textContent = '';
+    const stopTimer = startTimer($('status-2'), SOLO ? 'synthesizing your portrait' : 'synthesizing two portraits');
+    const urls = await Promise.all(PEOPLE.map(k=> generatePortrait(k, shots[k], R[k], sid)));
+    stopTimer();
+    if(sid !== session) return;
+    if(!urls[0] && !urls[1]){ flashError('the machine is resting, try again shortly');  maxStage = 1; showStage(1); photos = {}; $('cap-1').textContent = SOLO ? SOLO_CAP1 : 'participant A: tap the camera to take your photo'; busy = false; return; }
+    // start both films right away, but let the pair look at their portraits first
+    PEOPLE.forEach((k, i)=>{ if(!urls[i]) halfNote($(`half-3${k}`), `${who(k)}no film, the portrait could not be made`); });
+    const filmsDone = Promise.all(PEOPLE.map((k, i)=> urls[i] ? generateFilm(k, urls[i], R[k], sid) : Promise.resolve()));
+    await new Promise(res=>setTimeout(res, PORTRAIT_HOLD_SECONDS*1000));
+    if(sid === session) showStage(3);
+    await filmsDone;
+    if(sid === session){
+      busy = false;
+      $('cap-3').textContent = SOLO ? `${R.a.data} · tap to finish` : `A: ${R.a.data} · B: ${R.b.data} · in sync ${Math.round(R.sync.fraction*100)}% · tap to finish`;
+    }
+  });
+
+  // ---- one-stage-at-a-time view ----
+  let maxStage = 1;
+  function showStage(n){
+    maxStage = Math.max(maxStage, n);
+    [1,2,3].forEach(i=>{
+      $('m'+i).classList.toggle('current', i === n);
+      $('step-'+i).classList.toggle('current', i === n);
+      $('step-'+i).classList.toggle('reached', i <= maxStage);
+    });
+  }
+  document.querySelectorAll('.step').forEach(b=> b.addEventListener('click', ()=>{
+    const n = Number(b.dataset.step);
+    if(n <= maxStage) showStage(n);   // look back at earlier stages
+  }));
+
+  // elapsed-time counter on a status label, e.g. "synthesizing · 0:23"
+  function startTimer(el, label){
+    const base = el.dataset.base || el.textContent;
+    el.dataset.base = base;
+    const t0 = Date.now();
+    const upd = ()=>{ const t = Math.floor((Date.now()-t0)/1000); el.textContent = `${label} · ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`; };
+    upd();
+    const iv = setInterval(upd, 1000);
+    return ()=>{ clearInterval(iv); el.textContent = base; };
+  }
+
+  const activeGlitches = new Set();
+  function runGlitch(container, led, statusEl, label){
+    led.classList.add('pulse');
+    const stopTimer = statusEl ? startTimer(statusEl, label) : ()=>{};
+    const iv = setInterval(()=>{
+      const bar = document.createElement('div');
+      bar.className = 'glitch-bar';
+      bar.style.width = (10 + Math.random()*80)+'%';
+      bar.style.height = (1 + Math.random()*3)+'px';
+      bar.style.left = '0';
+      bar.style.top = (Math.random()*100)+'%';
+      bar.style.transform = `translateX(${Math.random()*100-50}%)`;
+      bar.style.background = Math.random() > 0.5 ? '#43e0c9' : '#ff3d5a';
+      bar.style.opacity = (0.3 + Math.random()*0.6).toString();
+      container.appendChild(bar);
+      if(container.querySelectorAll('.glitch-bar').length > 30) container.querySelector('.glitch-bar').remove();
+    }, 60);
+    const stop = ()=>{
+      clearInterval(iv);
+      stopTimer();
+      activeGlitches.delete(stop);
+      led.classList.remove('pulse');
+      container.querySelectorAll('.glitch-bar').forEach(b=>b.remove());
+    };
+    activeGlitches.add(stop);
+    return stop;
+  }
+
+  // turns a failed fetch into a readable reason (shown under the error message + in the console)
+  async function describeFailure(res, err){
+    if(!res) return 'network error: ' + (err && err.message ? err.message : 'could not reach the server');
+    let body = '';
+    try{ body = (await res.text()).slice(0, 300); }catch(e){}
+    if([404,405,501].includes(res.status) || /^\s*<!doctype html/i.test(body)) return res.status + ', the /api route was not found. Are you running the page with Live Server or opening the file? API routes only run on Vercel or with `vercel dev`.';
+    if(res.status === 413) return '413: the photo was too large for the server.';
+    if(res.status === 401) return '401: the access pass expired, reload the page and enter the code again.';
+    return res.status + ' ' + res.statusText + (body ? ', ' + body : '');
+  }
+
+  // the server starts a Replicate job and returns { id }; we check on it until it's done
+  async function waitForPrediction(id, sid, maxMinutes){
+    const deadline = Date.now() + maxMinutes*60*1000;
+    while(Date.now() < deadline){
+      await new Promise(r=>setTimeout(r, 2500));
+      if(sid !== session) return { cancelled:true };
+      let res;
+      try{ res = await fetch('/api/prediction?id=' + encodeURIComponent(id), { cache:'no-store', headers: authHeaders() }); }
+      catch(e){ continue; } // brief network hiccup, keep trying
+      if(!res.ok){ const why = await describeFailure(res); throw new Error(why); }
+      const p = await res.json();
+      if(p.status === 'succeeded'){
+        if(!p.output) throw new Error('replicate finished but returned no output');
+        return { url: p.output };
+      }
+      if(p.status === 'failed' || p.status === 'canceled'){
+        throw new Error('replicate ' + p.status + (p.error ? ': ' + String(p.error).slice(0,300) : ''));
+      }
+    }
+    throw new Error('gave up after ' + maxMinutes + ' minutes, replicate is still working or queued');
+  }
+
+
+  // ---- stage 02: one portrait per participant (3:4, side by side) ----
+  // Replicate slows new requests down (error 429) when the account's credit is low.
+  // Instead of failing, wait and try again a few times.
+  const sleep = ms => new Promise(r=> setTimeout(r, ms));
+  async function patiently(job, sid, onWait){
+    for(let attempt = 0; ; attempt++){
+      try{ return await job(); }
+      catch(err){
+        const throttled = /429|throttl|rate limit/i.test(String(err && err.message));
+        if(!throttled || attempt >= 5 || sid !== session) throw err;
+        if(onWait) onWait(attempt);
+        await sleep(10000 + attempt * 5000);      // 10 s, 15 s, 20 s …
+      }
+    }
+  }
+
+  // small red note on a half that failed, saying why (SHOW_FILM_REASON)
+  const who = k => SOLO ? '' : k.toUpperCase() + ': ';
+  function halfNote(half, text, why){
+    half.querySelectorAll('.film-error').forEach(el=>el.remove());
+    const note = document.createElement('div');
+    note.className = 'film-error';
+    note.textContent = text + (SHOW_FILM_REASON && why ? ` · ${String(why).slice(0, 220)}` : '');
+    half.appendChild(note);
+  }
+
+  // one request for a portrait; resolves with the image URL or throws a readable reason
+  async function requestPortrait(dataURL, prompt, words, r, sid){
+    const res = await fetch('/api/generate-persona', {
+      method:'POST', headers: authHeaders({ 'Content-Type':'application/json' }),
+      body: JSON.stringify({ image: dataURL, prompt, visitor: words, aspect: r.wide ? '16:9' : '3:4', eeg: { state:r.state, dominant:r.dominant, secondary:r.secondary } })
+    });
+    if(!res.ok) throw new Error(await describeFailure(res));
+    const data = await res.json();
+    if(data.image) return data.image;
+    if(!data.id) throw new Error('server answered but sent no image: ' + JSON.stringify(data).slice(0,300));
+    const pr = await waitForPrediction(data.id, sid, 5);
+    return pr.cancelled ? null : pr.url;
+  }
+
+  // ---- stage 02: one portrait per participant (3:4, side by side, made at the same time) ----
+  async function generatePortrait(k, dataURL, r, sid){
+    const half = $(`half-2${k}`);
+    half.querySelectorAll('.film-error').forEach(el=>el.remove());
+    statics['2'+k].stop();
+    const stopGlitch = runGlitch(half, led2, null, '');
+    proj.set(k, { mode:'making' });
+    let imageUrl = null, why = '';
+    if(k === 'b') await sleep(1500);          // small gap so the two requests don't arrive at the same instant
+    try{ imageUrl = await patiently(()=> requestPortrait(dataURL, r.portrait, r.intent, r, sid), sid); }
+    catch(err){
+      why = err.message; console.error('[generate-persona ' + k + ']', why);
+      // try once more without their typed words (the image model sometimes refuses a prompt)
+      if(sid === session){
+        try{ imageUrl = await patiently(()=> requestPortrait(dataURL, r.portrait.replace(/^as “[^”]*”, /, ''), '', r, sid), sid); }
+        catch(err2){ why = err2.message; console.error('[generate-persona ' + k + '] retry', why); }
+      }
+    }
+    stopGlitch();
+    if(sid !== session) return null;
+    if(!imageUrl){
+      statics['2'+k].start();
+      halfNote(half, `${who(k)}this portrait could not be made`, why);
+      proj.set(k, { mode:'failed', note:'this portrait could not be made' });
+      return null;
+    }
+    half.querySelectorAll('img.reveal').forEach(el=>el.remove());
+    const img = document.createElement('img');
+    img.className = 'reveal';
+    img.src = imageUrl;
+    half.insertBefore(img, half.firstChild);
+    led2.classList.add('on');
+    proj.set(k, { mode:'portrait', portrait:imageUrl });
+    logSession('portrait', imageUrl);
+    return imageUrl;
+  }
+
+  // ---- stage 03: one film per participant that keeps extending ----
+  // Part 1 animates the portrait; each next part starts from the last frame
+  // of the part before. Two video layers per half make the joins seamless.
+  function makeFilmPlayer(container){
+    const st = { film:[], layers:null, front:0, partIndex:0 };
+    const makeLayer = ()=>{
+      const v = document.createElement('video');
+      v.className = 'film-layer';
+      v.muted = true; v.playsInline = true; v.preload = 'auto';
+      v.crossOrigin = 'anonymous';           // lets us read the last frame
+      v.style.transition = 'opacity .25s linear';
+      v.addEventListener('ended', ()=>{ if(st.layers && v === st.layers[st.front]) advance(); });
+      return v;
+    };
+    const preloadNext = ()=>{
+      if(!st.layers || st.film.length < 2) return;
+      const back = st.layers[1-st.front], next = (st.partIndex + 1) % st.film.length;
+      if(back.dataset.src !== st.film[next]){ back.dataset.src = st.film[next]; back.src = st.film[next]; back.load(); }
+    };
+    const advance = ()=>{
+      const cur = st.layers[st.front];
+      if(st.film.length < 2){ cur.currentTime = 0; cur.play().catch(()=>{}); return; }
+      st.partIndex = (st.partIndex + 1) % st.film.length;
+      const nxt = st.layers[1-st.front];
+      if(nxt.dataset.src !== st.film[st.partIndex]){ nxt.dataset.src = st.film[st.partIndex]; nxt.src = st.film[st.partIndex]; }
+      nxt.currentTime = 0; nxt.style.opacity = 1; nxt.play().catch(()=>{});
+      cur.style.opacity = 0;
+      st.front = 1 - st.front;
+      preloadNext();
+    };
+    st.add = url=>{
+      st.film.push(url);
+      if(!st.layers){
+        st.layers = [makeLayer(), makeLayer()];
+        st.layers[1].style.opacity = 0;
+        st.layers.forEach(l=> container.insertBefore(l, container.firstChild));
+        st.layers[0].dataset.src = url; st.layers[0].src = url; st.layers[0].play().catch(()=>{});
+        const tag = document.createElement('div'); tag.className = 'video-count'; container.appendChild(tag);
+      } else preloadNext();
+    };
+    st.tag = extending=>{
+      const tag = container.querySelector('.video-count');
+      if(tag) tag.textContent = `film 0:${String(st.film.length * VIDEO_SECONDS).padStart(2,'0')}` + (extending ? ' · extending…' : '');
+    };
+    st.clear = ()=>{
+      container.querySelectorAll('video.film-layer, .video-count, img.ghost-portrait').forEach(el=>el.remove());
+      st.film = []; st.layers = null; st.front = 0; st.partIndex = 0;
+    };
+    return st;
+  }
+  const players = { a: makeFilmPlayer($('half-3a')), b: makeFilmPlayer($('half-3b')) };
+
+  // grab the last frame of a finished part as a JPEG, to start the next part from
+  function lastFrameOf(url){
+    return new Promise(resolve=>{
+      const v = document.createElement('video');
+      v.crossOrigin = 'anonymous'; v.muted = true; v.preload = 'auto'; v.src = url;
+      const fail = ()=> resolve(null);
+      const timer = setTimeout(fail, 20000);
+      v.addEventListener('error', ()=>{ clearTimeout(timer); fail(); });
+      v.addEventListener('loadedmetadata', ()=>{ v.currentTime = Math.max(0, v.duration - 0.05); });
+      v.addEventListener('seeked', ()=>{
+        clearTimeout(timer);
+        try{
+          const c = document.createElement('canvas');
+          c.width = v.videoWidth; c.height = v.videoHeight;
+          c.getContext('2d').drawImage(v, 0, 0);
+          resolve(c.toDataURL('image/jpeg', 0.9));   // throws if the video host blocks reading frames
+        }catch(e){ resolve(null); }
+      }, { once:true });
+    });
+  }
+
+
+  async function makePart(k, startImage, r, i, sid){
+    const sc = r.scenes[i];
+    const res = await fetch('/api/generate-video', {
+      method:'POST', headers: authHeaders({ 'Content-Type':'application/json' }),
+      body: JSON.stringify({ image: startImage, prompt: sc.motion, visitor: r.intent, duration: VIDEO_SECONDS, aspect: r.wide ? '16:9' : '9:16',
+                             part: i, eeg: { state:r.state, dominant:sc.band, secondary:r.secondary } })
+    });
+    if(!res.ok) throw new Error(await describeFailure(res));
+    const data = await res.json();
+    if(data.video) return data.video;
+    if(!data.id) throw new Error('server answered but sent no job id: ' + JSON.stringify(data).slice(0,300));
+    const pr = await waitForPrediction(data.id, sid, 12);
+    return pr.cancelled ? null : pr.url;
+  }
+
+  async function generateFilm(k, portraitUrl, r, sid){
+    const half = $(`half-3${k}`), player = players[k];
+    statics['3'+k].stop();
+    player.clear();
+    half.querySelectorAll('.film-error').forEach(el=>el.remove());
+    const ghost = document.createElement('img');
+    ghost.className = 'ghost-portrait';
+    ghost.src = portraitUrl;
+    half.insertBefore(ghost, half.firstChild);
+    const stopGlitch = runGlitch(half, led3, null, '');
+    let glitching = true, lastWhy = '';
+    let startImage = portraitUrl;
+    const parts = r.scenes.length;
+
+    for(let i=0; i<parts; i++){
+      if(sid !== session) return;
+      let url = null;
+      if(k === 'b' && i === 0) await sleep(3000);
+      const waiting = ()=> halfNote(half, `${who(k)}the AI service is busy, waiting to try again…`);
+      try{ url = await patiently(()=> makePart(k, startImage, r, i, sid), sid, waiting); half.querySelectorAll('.film-error').forEach(el=>el.remove()); }
+      catch(err){
+        lastWhy = err.message; console.error('[generate-video ' + k + '] part ' + (i+1), err.message);
+        // try once more without the visitor's words (the video model sometimes refuses a prompt)
+        if(sid === session && !/429|throttl|rate limit/i.test(lastWhy)){
+          try{ url = await patiently(()=> makePart(k, startImage, { ...r, intent:'' }, i, sid), sid, waiting); half.querySelectorAll('.film-error').forEach(el=>el.remove()); }
+          catch(err2){ lastWhy = err2.message; console.error('[generate-video ' + k + '] retry', err2.message); }
+        }
+      }
+      if(sid !== session) return;
+      if(!url) break;
+      if(glitching){ glitching = false; stopGlitch(); half.querySelectorAll('img.ghost-portrait').forEach(el=>el.remove()); led3.classList.add('on'); }
+      player.add(url);
+      proj.set(k, { mode:'film', films:[...player.film], extending: i < parts - 1 });
+      logSession('video', url);
+      saveToArchive({ kind:'video', person:k, part: player.film.length, url });
+      const more = i < parts - 1;
+      player.tag(more);
+      if(!more) break;
+      const frame = await lastFrameOf(url);
+      if(!frame){ console.warn('[film ' + k + '] could not read the last frame, stopping at ' + player.film.length + ' part(s)'); break; }
+      startImage = frame;
+    }
+    if(sid !== session) return;
+    if(!player.film.length){
+      if(glitching) stopGlitch();
+      half.querySelectorAll('img.ghost-portrait').forEach(el=>el.remove());
+      statics['3'+k].start();
+      console.error('[generate-video ' + k + '] no film', lastWhy);
+      halfNote(half, `${who(k)}this film could not be made`, lastWhy);
+      proj.set(k, { note:'the film could not be made' });
+      return;
+    }
+    player.tag(false);
+    proj.set(k, { extending:false });
+  }
+
+  // tap stage 03 to reset for the next pair (once the films are done).
+  // double-tap forces a reset even while something is still generating.
+  videoScreen.addEventListener('click', ()=>{ if(!busy) resetForNextVisitor(); });
+  videoScreen.addEventListener('dblclick', resetForNextVisitor);
+  function resetForNextVisitor(){
+    session++;
+    proj.reset();
+    busy = false;
+    photos = {};
+    [...activeGlitches].forEach(stop=>stop());
+    studioScreen.querySelectorAll('img.reveal, .glitch-bar, .film-error').forEach(el=>el.remove());
+    PEOPLE.forEach(k=> players[k].clear());
+    videoScreen.querySelectorAll('.film-error').forEach(el=>el.remove());
+    videoScreen.querySelectorAll('.glitch-bar').forEach(el=>el.remove());
+    [led2, led3].forEach(l=>l.classList.remove('on','pulse'));
+    $('cap-1').textContent = SOLO ? SOLO_CAP1 : 'participant A: tap the camera to take your photo';
+    $('cap-2').textContent = ''; $('cap-3').textContent = '';
+    allStatic(true);
+    maxStage = 1;
+    showStage(1);
+  }
+</script>
+
+</body>
+</html>
