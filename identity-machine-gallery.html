@@ -347,6 +347,22 @@
   body.solo .half.a{ width:100%; }
   body.solo .half-tag{ display:none; }
   body.solo .pname{ display:none; }
+
+  /* one visitor: camera, portrait and film fill the whole screen, no black space */
+  body.solo #floor{ padding:0; }
+  body.solo #floor .steps{ display:none; }
+  body.solo #floor .module.current{ animation:solo-in .6s ease; }   /* fade only: a transform would break the full-screen frame */
+  @keyframes solo-in{ from{ opacity:0; } to{ opacity:1; } }
+  body.solo #floor .rig{ position:fixed; inset:0; width:100vw; height:100vh; aspect-ratio:auto; border:none; background:#000; z-index:0; }
+  body.solo #floor .corner{ display:none; }
+  body.solo #floor .rig-screen img.reveal, body.solo #floor .rig-screen img.ghost-portrait,
+  body.solo #floor .rig-screen video.film-layer{ object-fit:cover; background:none; }
+  body.solo #floor::after{ content:''; position:fixed; left:0; right:0; bottom:0; height:28vh; z-index:4; pointer-events:none;
+    background:linear-gradient(to top, rgba(5,7,8,.85), rgba(5,7,8,0)); }
+  body.solo #floor .status-led, body.solo #floor .reading-caption{ position:fixed; left:0; right:0; z-index:5; margin:0 auto; justify-content:center; text-align:center; }
+  body.solo #floor .status-led{ bottom:calc(30px + clamp(32px, 2.6vw, 52px)); color:#9fb0b5; font-size:clamp(12px, .9vw, 17px); }
+  body.solo #floor .reading-caption{ bottom:26px; max-width:none; font-size:clamp(15px, 1.3vw, 26px); color:#e8f0ee; text-shadow:0 1px 8px #000; }
+  body.solo #dashboard{ background:linear-gradient(to bottom, rgba(10,13,16,.85), rgba(10,13,16,0)); border-bottom:none; }
   body.solo .pair-cols, body.solo .intent-pair, body.solo .pair-read{ grid-template-columns:1fr; width:min(560px, 92vw); margin-left:auto; margin-right:auto; }
 </style>
 </head>
