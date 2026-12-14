@@ -12,7 +12,7 @@
     4 → 2 × 2 · then 3 × 2, 3 × 3, 4 × 3, 4 × 4, and it keeps growing
     (5 × 3, 6 × 4, 7 × 4 …) for as many visitors as come. Every film stays.
     Newest always top-left, larger whenever the grid has room to spare.
-  So the computer doesn't freeze, at most 16 films PLAY at the same moment:
+  So the computer doesn't freeze, at most 20 films PLAY at the same moment:
   the rest hold a still frame of their film and take turns playing.
   The newest films always play.
 
@@ -22,7 +22,7 @@
 
     collection.html?code=0622      → open with either access code
     ?from=2026-12-18               → leave out films made before this day (e.g. test runs)
-    ?playing=24                    → how many films play at the same moment (default 16; ?playing=all for every one)
+    ?playing=30                    → how many films play at the same moment (default 20; ?playing=all for every one)
     ?words=0                       → hide the visitors' words
   Click once (or press F) to go fullscreen.
 -->
@@ -83,7 +83,7 @@
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const FROM = /^\d{4}-\d{2}-\d{2}$/.test(params.get('from') || '') ? params.get('from') : '';
-  const PLAY_MAX = params.get('playing') === 'all' ? Infinity : Math.max(1, Number(params.get('playing')) || 16);
+  const PLAY_MAX = params.get('playing') === 'all' ? Infinity : Math.max(1, Number(params.get('playing')) || 20);
   const SHOW_WORDS = params.get('words') !== '0';
   const POLL_MS = 20000;
   const TURN_MS = 6000;         // more films than PLAY_MAX: which films play changes this often
