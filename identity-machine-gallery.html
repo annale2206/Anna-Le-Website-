@@ -582,12 +582,12 @@
   const PERSON = { a:{ name:'A', color:'#43e0c9', turn:'body and gaze turned slightly toward the right of the frame' },
                    b:{ name:'B', color:'#f5b942', turn:'body and gaze turned slightly toward the left of the frame' } };
   // ?scan=20 → scan length in seconds
-  const SCAN_SECONDS = Math.max(5, Number(params.get('scan')) || 15);
+  let SCAN_SECONDS = Math.max(5, Number(params.get('scan')) || 15);
   // ?baseline=15 → personal baseline length in seconds (recorded before the scan)
   // the baseline has two halves: eyes open, then eyes closed (30 s + 30 s by default)
-  const BASELINE_SECONDS = Math.max(10, Number(params.get('baseline')) || 60);
-  const EYES_OPEN_SECONDS = BASELINE_SECONDS / 2;
-  const READING_SECONDS = 8;
+  let BASELINE_SECONDS = Math.max(10, Number(params.get('baseline')) || 60);
+  let EYES_OPEN_SECONDS = BASELINE_SECONDS / 2;
+  let READING_SECONDS = 8;
   // the visitor's own words (optional), mixed with the EEG reading
   const INTENT_MAX = 120;
   // the recording waits for the "start recording" button (or the space bar), so people
@@ -597,7 +597,7 @@
   // on by default; ?screens=local → only projector windows in this same browser
   const REMOTE_SCREENS = params.get('screens') !== 'local';
   const WORN_SENSORS = 3;        // green sensors per person that count as "wearing it"
-  const WORN_HOLD_SECONDS = 5;   // both must stay worn this long before recording starts
+  let WORN_HOLD_SECONDS = 5;     // both must stay worn this long before recording starts
   const INTENT_IDLE_SECONDS = 90;      // nobody typing → continue without words
   // EEG while writing: only the pauses between words are used
   const WRITING_EEG = true;            // false → use only the holding phase
@@ -788,6 +788,14 @@
   // one visitor, one headband: from here on everything runs for participant A only
   function setSolo(){
     SOLO = true; PEOPLE = ['a'];
+    // GALLERY one-visitor timing: a shorter reading, eyes open the whole time
+    // (no eyes-closed half: it only fed a research check, not the portrait).
+    // ?baseline= and ?scan= still override these.
+    BASELINE_SECONDS = Math.max(10, Number(params.get('baseline')) || 20);
+    EYES_OPEN_SECONDS = BASELINE_SECONDS;      // never switches to eyes closed
+    SCAN_SECONDS = Math.max(5, Number(params.get('scan')) || 10);
+    READING_SECONDS = 5;
+    WORN_HOLD_SECONDS = 3;
     document.body.classList.add('solo');
     $('cap-1').textContent = SOLO_CAP1;
     $('status-2').textContent = 'your portrait';
@@ -1716,7 +1724,7 @@
           const elapsed0 = (now - scan.startAt) / 1000;
           // second half of the baseline: eyes closed. A soft tone marks the change and the end,
           // because nobody can read the screen with their eyes closed.
-          const closed = isBase && elapsed0 >= EYES_OPEN_SECONDS;
+          const closed = !SOLO && isBase && elapsed0 >= EYES_OPEN_SECONDS;   // one visitor: eyes stay open
           if(closed && !scan.closedCue){ scan.closedCue = true; sound.cue(false); }
           scan.eyesClosed = closed;
           const left = Math.max(0, Math.ceil((closed ? BASELINE_SECONDS : EYES_OPEN_SECONDS) - elapsed0));
@@ -1748,7 +1756,7 @@
           $('scan-progress').style.width = Math.min(100, done/total*100) + '%';
 
           if(isBase && elapsed >= BASELINE_SECONDS){
-            sound.cue(true);                         // "open your eyes"
+            if(!SOLO) sound.cue(true);               // "open your eyes" (solo never closes them)
             // writing and holding happen with eyes open, so they are compared with the eyes-open half
             PEOPLE.forEach(k=> rec[k].personal = averageFrames(rec[k].baseFrames));
             startWriting();
