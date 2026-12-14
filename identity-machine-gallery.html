@@ -1173,6 +1173,7 @@
   async function connectMuse(k){
     const m = P[k].muse;
     if(m.connected || m.connecting) return;
+    m.reconnecting = false;     // a hand-picked headband replaces the background reconnect
     if(!navigator.bluetooth){
       flashError('this browser has no Bluetooth access, open the page in Chrome or Edge');
       return;
@@ -1224,21 +1225,28 @@
     m.connecting = false; updateSourceUI();
   }
 
-  // a headband dropped: try to reconnect to the same one on its own (no popup needed)
+  // a headband dropped: reconnect to the same one on its own (no popup needed).
+  // GALLERY: keeps trying for as long as it takes (it used to give up after 10 tries,
+  // about 30 s), so a headband that was switched off reconnects as soon as it is
+  // switched back on. Pressing "connect muse" by hand stops this and picks again.
+  const withTimeout = (pr, ms) => Promise.race([pr, new Promise((_, no)=> setTimeout(()=> no(new Error('timed out')), ms))]);
   async function autoReconnect(k){
     const m = P[k].muse;
     if(m.reconnecting || !m.device) return;
-    m.reconnecting = true; m.connecting = true; updateSourceUI();
-    for(let i=0; i<10 && !m.connected; i++){
-      if(scanScreen.classList.contains('active')) showConnectOverlay(`muse ${k.toUpperCase()} dropped, reconnecting… (${i+1}/10)`);
-      try{ const gatt = await m.device.gatt.connect(); await startClient(k, gatt); }
-      catch(e){ museLog(`${k.toUpperCase()}: reconnect ${i+1} failed: ${e && e.message}`); await sleep(3000); }
+    m.reconnecting = true; updateSourceUI();
+    museLog(`${k.toUpperCase()}: dropped, reconnecting in the background until it is back`);
+    for(let i=0; !m.connected && m.reconnecting; i++){
+      if(scanScreen.classList.contains('active'))
+        showConnectOverlay(SOLO ? `the headband dropped, reconnecting… if its lights are off, turn it back on`
+                                : `muse ${k.toUpperCase()} dropped, reconnecting… if its lights are off, turn it back on`);
+      try{ const gatt = await withTimeout(m.device.gatt.connect(), 15000); await startClient(k, gatt); }
+      catch(e){ museLog(`${k.toUpperCase()}: reconnect ${i+1} failed: ${e && e.message}`); await sleep(Math.min(10000, 3000 + i*1000)); }
     }
-    m.reconnecting = false; m.connecting = false; updateSourceUI();
-    if(!m.connected && scanScreen.classList.contains('active'))
-      showConnectOverlay(`muse ${k.toUpperCase()} disconnected. turn it back on and press connect ${k.toUpperCase()}.`);
-    else if(m.connected && scanScreen.classList.contains('active') && !needsConnecting().length)
-      $('connect-overlay').classList.remove('show');
+    m.reconnecting = false; updateSourceUI();
+    if(m.connected){
+      museLog(`${k.toUpperCase()}: reconnected`);
+      if(scanScreen.classList.contains('active') && !needsConnecting().length) $('connect-overlay').classList.remove('show');
+    }
   }
   let museBusy = false;     // true while a headband is being connected
   // watchdog: a connected headband that stops sending brainwaves gets its stream restarted
