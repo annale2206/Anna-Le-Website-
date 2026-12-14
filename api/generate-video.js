@@ -56,6 +56,14 @@ export const config = {
 // of `image` in the input below (Kling also used duration 5).
 const MODEL = 'google/veo-3.1-fast';
 
+// GALLERY (Dec 2026): the page can ask for the cheaper Veo 3.1 Lite by sending
+// tier: 'lite'. identity-machine-gallery.html does; identity-machine.html sends
+// nothing and stays on Fast. Lite on Replicate: $0.05/s at 720p (about half of
+// Fast). Lite always makes sound (the pages play films muted anyway) and only
+// takes the inputs its Replicate page documents: prompt, image, duration,
+// resolution, aspect_ratio. So no negative_prompt / generate_audio for Lite.
+const LITE_MODEL = 'google/veo-3.1-lite';
+
 // Veo options: duration 4, 6 or 8 seconds · resolution '720p' or '1080p'
 // aspect_ratio '16:9' or '9:16'. Veo can also make matching sound — the
 // kiosk page plays videos muted, so it's off here; set to true to try it.
@@ -79,7 +87,8 @@ export default async function handler(req, res) {
   // part: 0 for the first part of the film; later parts start from the last
   // frame of the part before (sent as a JPEG data URL), so the film continues.
   // aspect: '16:9' (wide) or '9:16' (tall, used by the two-person machine)
-  const { image, prompt, visitor, duration, part, aspect } = req.body;
+  const { image, prompt, visitor, duration, part, aspect, tier } = req.body;
+  const lite = tier === 'lite';
   const aspectRatio = ['16:9', '9:16'].includes(aspect) ? aspect : '16:9';
   const partNum = Math.max(0, Math.min(9, Number(part) || 0));
   const seconds = ALLOWED_DURATIONS.includes(Number(duration)) ? Number(duration) : DURATION;
@@ -118,7 +127,13 @@ export default async function handler(req, res) {
   try {
     const replicate = new Replicate();
 
-    const input = {
+    const input = lite ? {
+      image: image,                 // the portrait from stage 02 = first frame
+      prompt: finalPrompt,
+      duration: seconds,
+      resolution: RESOLUTION,
+      aspect_ratio: aspectRatio
+    } : {
       image: image,                 // the portrait from stage 02 = first frame
       prompt: finalPrompt,
       duration: seconds,
@@ -129,7 +144,7 @@ export default async function handler(req, res) {
     };
 
     // start the job and return right away — the page polls /api/prediction
-    const prediction = await replicate.predictions.create({ model: MODEL, input });
+    const prediction = await replicate.predictions.create({ model: lite ? LITE_MODEL : MODEL, input });
     return res.status(200).json({ id: prediction.id, status: prediction.status });
 
   } catch (err) {
