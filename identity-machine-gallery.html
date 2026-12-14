@@ -1232,7 +1232,7 @@
   const withTimeout = (pr, ms) => Promise.race([pr, new Promise((_, no)=> setTimeout(()=> no(new Error('timed out')), ms))]);
   async function autoReconnect(k){
     const m = P[k].muse;
-    if(m.reconnecting || !m.device) return;
+    if(m.reconnecting || !m.device || pageLeaving) return;
     m.reconnecting = true; updateSourceUI();
     museLog(`${k.toUpperCase()}: dropped, reconnecting in the background until it is back`);
     for(let i=0; !m.connected && m.reconnecting; i++){
@@ -1249,6 +1249,20 @@
     }
   }
   let museBusy = false;     // true while a headband is being connected
+
+  // GALLERY: when the page is reloaded or closed, let go of the headbands properly.
+  // Otherwise the browser can keep holding a Muse, it stops showing up in the
+  // "connect muse" list, and only restarting the computer frees it.
+  let pageLeaving = false;
+  window.addEventListener('pagehide', ()=>{
+    pageLeaving = true;       // no background reconnect from here on
+    for(const k of ['a','b']){
+      const m = P[k].muse;
+      m.reconnecting = false;
+      try{ if(m.client) m.client.disconnect(); }catch(e){}
+      try{ if(m.device && m.device.gatt && m.device.gatt.connected) m.device.gatt.disconnect(); }catch(e){}
+    }
+  });
   // watchdog: a connected headband that stops sending brainwaves gets its stream restarted
   setInterval(async ()=>{
     for(const k of PEOPLE){
