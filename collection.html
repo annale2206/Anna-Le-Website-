@@ -6,19 +6,22 @@
 <title>Persona Machine: Collection</title>
 <!--
   GALLERY · SECOND SCREEN: the collection
-  Plays every film visitors chose to share, one after another, forever.
-  When a new film is made on the machine (identity-machine-gallery.html) it
-  plays next, and the count goes up.
+  Every visitor's film stays on screen and keeps playing. Each new visitor
+  adds a film, and the screen rearranges as the collection grows:
+    1 film → full screen · 2 → side by side · 3 → newest large + two stacked
+    4 → 2 × 2 · then 3 × 2, 3 × 3, 4 × 3, 4 × 4 (newest always top-left,
+    larger whenever the grid has room to spare)
+  Past the limit (16 by default) the newest stays, and older films take turns
+  in the other tiles, so everyone appears.
 
-  Only films from visitors who ticked "show my film on the gallery wall" are
-  here. The list lives in Upstash Redis and the films in your Vercel Blob
-  storage (see api/archive.js).
+  Films come from api/archive.js (list in Upstash Redis, files in Vercel Blob).
+  Each film is downloaded once and kept on this computer, so replays don't use
+  Vercel Blob data transfer.
 
-    collection.html?code=0622              → open with either access code
-    ?from=2026-12-18                       → leave out films made before this day
-                                             (e.g. your own test runs)
-    ?order=newest                          → newest first (default: oldest first)
-    ?words=0                               → hide the visitors' words
+    collection.html?code=0622      → open with either access code
+    ?from=2026-12-18               → leave out films made before this day (e.g. test runs)
+    ?max=9                         → at most this many films on screen at once (1–16)
+    ?words=0                       → hide the visitors' words
   Click once (or press F) to go fullscreen.
 -->
 <style>
@@ -29,23 +32,24 @@
     font-family:'Space Mono', monospace; }
   body.hide-cursor{ cursor:none; }
 
-  .stage{ position:absolute; inset:0; opacity:0; transition:opacity 1.4s ease; display:flex; }
-  .stage.show{ opacity:1; }
-  .stage .cell{ position:relative; flex:1; overflow:hidden; }
-  .stage .cell + .cell{ border-left:2px solid var(--bg); }
-  .stage video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-  .stage .back{ filter:blur(28px) brightness(.6) saturate(1.2); transform:scale(1.2); }
-  .stage .front{ object-fit:cover; }   /* films fill the whole screen, no black bars */
+  #grid{ position:absolute; inset:0; display:grid; gap:4px; grid-auto-flow:dense; background:var(--bg); }
+  .tile{ position:relative; overflow:hidden; background:#000; opacity:0; transition:opacity 1.4s ease; }
+  .tile.in{ opacity:1; }
+  .tile video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transition:opacity .5s ease; }
+  .tile video.wait{ opacity:0; }
+  .tile .cap{ position:absolute; left:0; right:0; bottom:0; padding:1.6em 1.1em .9em;
+    background:linear-gradient(to top, rgba(5,7,8,.85), rgba(5,7,8,0)); font-size:var(--fs, 14px); }
+  .tile .words{ font-family:'VT323', monospace; font-size:2.7em; line-height:1.02; color:var(--a); }
+  .tile .words.b{ color:var(--b); }
+  .tile .meta{ margin-top:.45em; font-size:.8em; letter-spacing:.14em; text-transform:uppercase; color:#9fb0b5; }
+  /* a new film arrives: a soft glow around its tile for a few seconds */
+  .tile::after{ content:''; position:absolute; inset:0; pointer-events:none; box-shadow:inset 0 0 0 0 rgba(67,224,201,0);
+    transition:box-shadow 1.2s ease; }
+  .tile.fresh::after{ box-shadow:inset 0 0 0 3px rgba(67,224,201,.9), inset 0 0 6vw rgba(67,224,201,.25); }
 
-  #shade{ position:absolute; left:0; right:0; bottom:0; height:32%; pointer-events:none;
-    background:linear-gradient(to top, rgba(5,7,8,.85), rgba(5,7,8,0)); z-index:3; }
-  #caption{ position:absolute; left:4vw; right:4vw; bottom:4.5vh; z-index:4; transition:opacity 1s ease; }
-  #caption .words{ font-family:'VT323', monospace; font-size:clamp(28px, 4.2vw, 72px); line-height:1.05; color:var(--a); }
-  #caption .words .b{ color:var(--b); }
-  #caption .meta{ margin-top:.6em; font-size:clamp(11px, 1vw, 16px); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
-
-  #count{ position:absolute; top:3vh; right:3vw; z-index:4; text-align:right;
-    font-size:clamp(11px, .95vw, 15px); letter-spacing:.16em; text-transform:uppercase; color:var(--dim); }
+  #count{ position:absolute; top:3vh; right:3vw; z-index:4; text-align:right; pointer-events:none;
+    font-size:clamp(11px, .95vw, 15px); letter-spacing:.16em; text-transform:uppercase; color:#9fb0b5;
+    text-shadow:0 1px 8px rgba(0,0,0,.9); }
   #count b{ display:block; font-family:'VT323', monospace; font-weight:400; font-size:clamp(30px, 3.4vw, 60px);
     letter-spacing:.02em; color:var(--ink); line-height:1; }
   #count .new{ color:var(--a); }
@@ -54,7 +58,7 @@
     gap:1.2em; text-align:center; transition:opacity 1.2s ease; }
   #idle .big{ font-family:'VT323', monospace; font-size:clamp(40px, 7vw, 120px); color:var(--a); }
   #idle .sub{ font-size:clamp(11px, 1vw, 16px); letter-spacing:.18em; text-transform:uppercase; color:var(--dim); }
-  .hidden{ opacity:0 !important; }
+  .hidden{ opacity:0 !important; pointer-events:none; }
 
   #code-box{ position:absolute; inset:0; z-index:10; display:flex; align-items:center; justify-content:center; background:var(--bg); }
   #code-box form{ display:flex; flex-direction:column; gap:14px; align-items:center; }
@@ -65,11 +69,8 @@
 </style>
 </head>
 <body>
-  <div class="stage" id="stage-0"></div>
-  <div class="stage" id="stage-1"></div>
-  <div id="shade" class="hidden"></div>
-  <div id="caption" class="hidden"><div class="words"></div><div class="meta"></div></div>
-  <div id="count"><b>0</b>films in the collection</div>
+  <div id="grid"></div>
+  <div id="count" class="hidden"><b>0</b>films in the collection</div>
   <div id="idle" class="hidden"><div class="big">who are you becoming?</div><div class="sub">the collection begins with the first visitor</div></div>
 
 <script>
@@ -77,10 +78,10 @@
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const FROM = /^\d{4}-\d{2}-\d{2}$/.test(params.get('from') || '') ? params.get('from') : '';
-  const NEWEST_FIRST = params.get('order') === 'newest';
+  const MAX = Math.min(16, Math.max(1, Number(params.get('max')) || 16));
   const SHOW_WORDS = params.get('words') !== '0';
   const POLL_MS = 20000;
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const ROTATE_MS = 15000;      // more films than tiles: one tile changes film this often
 
   /* ---------- access code (same codes as the machine) ---------- */
   const TOKEN_KEY = 'im-collection-pass';
@@ -113,47 +114,11 @@
     };
   }
 
-  /* ---------- the list of films ---------- */
-  let films = [];               // in play order
-  const known = new Set();      // films already counted
-  let queue = [];               // new films waiting to play next
-  let firstLoad = true;
-  const keyOf = f => f.day + '/' + f.id;
-
-  async function refresh(){
-    if(!token){ askCode(); return; }
-    try{
-      const r = await fetch('/api/archive', { cache:'no-store', headers:{ 'x-im-token': token } });
-      if(r.status === 401){ token = null; try{ localStorage.removeItem(TOKEN_KEY); }catch(e){} askCode(); return; }
-      const d = await r.json();
-      if(d.error) console.warn('[collection]', d.error);
-      let list = (d.films || []).filter(f => !FROM || f.day >= FROM);
-      const wasFirst = firstLoad;
-      const fresh = list.filter(f => !known.has(keyOf(f)));
-      fresh.forEach(f => known.add(keyOf(f)));
-      if(!wasFirst) fresh.forEach(f => queue.push(keyOf(f)));   // newly made → plays next
-      if(NEWEST_FIRST) list = list.slice().reverse();
-      // keep the newest data for every film (parts can arrive one at a time)
-      films = list;
-      firstLoad = false;
-      showCount(fresh.length > 0 && !wasFirst);
-    }catch(e){ console.warn('[collection]', e); }
-  }
-  function showCount(flash){
-    const n = films.length;
-    $('count').innerHTML = `<b class="${flash ? 'new' : ''}">${n}</b>${n === 1 ? 'film' : 'films'} in the collection`;
-    if(flash) setTimeout(() => { const b = $('count').querySelector('b'); if(b) b.className = ''; }, 4000);
-  }
-
-  /* ---------- local copies ----------
-     Each film is downloaded once and kept on this computer (browser cache
-     storage, survives reloads), so replays don't use Vercel Blob data transfer
-     (Hobby plan: 10 GB a month). If anything goes wrong, the film streams
-     directly instead. */
+  /* ---------- local copies: each film downloads once, replays from this computer ---------- */
   const FILM_CACHE = 'persona-films-v1';
   async function localUrl(url){
     try{
-      if(!('caches' in window) || url.startsWith('blob:')) return url;
+      if(!('caches' in window)) return url;
       const c = await caches.open(FILM_CACHE);
       let r = await c.match(url);
       if(!r){
@@ -165,105 +130,144 @@
       return URL.createObjectURL(await r.blob());
     }catch(e){ return url; }
   }
-  const forget = stage => stage.querySelectorAll('video').forEach(v => {
-    v.pause(); if(v.src.startsWith('blob:')) URL.revokeObjectURL(v.src);
-  });
 
-  /* ---------- playback ---------- */
-  let front = 0;   // which stage is showing
-  function makeCell(url){
-    const cell = document.createElement('div'); cell.className = 'cell';
-    const back = document.createElement('video'); back.className = 'back';
-    const vid = document.createElement('video'); vid.className = 'front';
-    for(const v of [back, vid]){ v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url; }
-    cell.append(back, vid);
-    return { cell, vid, back };
-  }
-  // load one part (one or two films side by side) into the hidden stage
-  function load(urls){
-    const stage = $('stage-' + (1 - front));
-    stage.innerHTML = ''; stage.classList.toggle('duo', urls.length > 1);
-    const cells = urls.map(makeCell);
-    cells.forEach(c => stage.appendChild(c.cell));
-    const ready = Promise.all(cells.map(c => new Promise(res => {
-      if(c.vid.readyState >= 3) return res(true);
-      c.vid.addEventListener('canplay', () => res(true), { once:true });
-      c.vid.addEventListener('error', () => res(false), { once:true });
-      setTimeout(() => res(false), 12000);
-    })));
-    return { stage, cells, ready };
-  }
-  async function playPart(urls, nearEnd){
-    const p = load(await Promise.all(urls.map(localUrl)));
-    const ok = (await p.ready).some(Boolean);
-    if(!ok){ forget(p.stage); p.stage.innerHTML = ''; return false; }
-    p.cells.forEach(c => { c.vid.play().catch(()=>{}); c.back.play().catch(()=>{}); });
-    // crossfade
-    p.stage.classList.add('show');
-    $('stage-' + front).classList.remove('show');
-    const old = $('stage-' + front);
-    front = 1 - front;
-    setTimeout(() => { if(!old.classList.contains('show')){ forget(old); old.innerHTML = ''; } }, 1600);
-    if(nearEnd){
-      const v = p.cells[0].vid;
-      const check = () => { if(v.duration && v.duration - v.currentTime < 1.3){ v.removeEventListener('timeupdate', check); nearEnd(); } };
-      v.addEventListener('timeupdate', check);
-    }
-    // wait for the longest film of this part to end (or 20 s at most)
-    await Promise.race([
-      Promise.all(p.cells.map(c => new Promise(res => {
-        c.vid.addEventListener('ended', res, { once:true });
-        c.vid.addEventListener('error', res, { once:true });
-      }))),
-      sleep(20000),
-    ]);
-    return true;
-  }
-  function setCaption(f){
-    const cap = $('caption');
-    const w = f.words || {}, s = f.state || {};
-    const q = t => t ? `“${t}”` : '';
-    if(SHOW_WORDS){
-      cap.querySelector('.words').innerHTML = f.pair
-        ? `${esc(q(w.a))}${w.a && w.b ? ' · ' : ''}<span class="b">${esc(q(w.b))}</span>`
-        : esc(q(w.a));
-    } else cap.querySelector('.words').textContent = '';
-    const when = new Date(f.t || Date.now());
-    const states = [s.a, s.b].filter(Boolean).join(' · ');
-    cap.querySelector('.meta').textContent =
-      `${states ? states + ' · ' : ''}${when.toLocaleDateString(undefined, { month:'short', day:'numeric' })} ${when.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit' })}`;
-    cap.classList.remove('hidden'); $('shade').classList.remove('hidden');
-  }
-  const esc = t => String(t || '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+  /* ---------- the films: one tile per person (a pair's two films get two tiles) ---------- */
+  // entries: { key, t, urls:[...parts], words, state, person }
+  let entries = [];            // every film, newest first
+  let shown = [];              // keys of the entries on screen, in screen order (newest first)
+  const tiles = new Map();     // key → tile
+  let firstLoad = true;
 
-  async function playFilm(f){
-    const a = f.people.a || [], b = f.people.b || [];
-    const n = Math.max(a.length, b.length);
-    $('caption').classList.add('hidden');
-    let played = false;
-    for(let i = 0; i < n; i++){
-      const urls = [a[i], b[i]].filter(Boolean);
-      if(!urls.length) continue;
-      if(i === 0) setTimeout(() => setCaption(f), 900);
-      const last = i === n - 1;
-      if(await playPart(urls, last ? () => { $('caption').classList.add('hidden'); $('shade').classList.add('hidden'); } : null)) played = true;
-    }
-    return played;
-  }
-
-  async function loop(){
-    let pos = 0;
-    for(;;){
-      if(!films.length){
-        $('idle').classList.remove('hidden'); $('caption').classList.add('hidden'); $('shade').classList.add('hidden');
-        await sleep(3000); continue;
+  function toEntries(films){
+    const out = [];
+    for(const f of films){
+      if(FROM && f.day < FROM) continue;
+      for(const k of ['a','b']){
+        const urls = (f.people && f.people[k]) || [];
+        if(!urls.length) continue;
+        out.push({ key: `${f.day}/${f.id}/${k}`, t: f.t || 0, urls, person: k,
+                   words: (f.words || {})[k] || '', state: (f.state || {})[k] || '' });
       }
-      $('idle').classList.add('hidden');
-      let f;
-      if(queue.length){ const k = queue.shift(); f = films.find(x => keyOf(x) === k); }
-      if(!f){ pos = pos % films.length; f = films[pos++]; }
-      if(!(await playFilm(f))) await sleep(500);   // a film that won't load is skipped
     }
+    return out.sort((x, y) => y.t - x.t || (x.person < y.person ? -1 : 1));
+  }
+
+  async function refresh(){
+    if(!token){ askCode(); return; }
+    try{
+      const r = await fetch('/api/archive', { cache:'no-store', headers:{ 'x-im-token': token } });
+      if(r.status === 401){ token = null; try{ localStorage.removeItem(TOKEN_KEY); }catch(e){} askCode(); return; }
+      const d = await r.json();
+      if(d.error) console.warn('[collection]', d.error);
+      const next = toEntries(d.films || []);
+      const byKey = new Map(next.map(e => [e.key, e]));
+      const added = next.filter(e => !entries.some(o => o.key === e.key));
+      entries = next;
+      // films that went away (shouldn't happen) leave the screen
+      shown = shown.filter(k => byKey.has(k));
+      // new films go to the front (top-left); the last tile makes room if the screen is full
+      if(firstLoad) shown = next.slice(0, MAX).map(e => e.key);
+      else for(const e of added.slice().reverse()) shown.unshift(e.key);
+      // still room (e.g. after a film was removed): fill with films not on screen yet
+      for(const e of next){ if(shown.length >= MAX) break; if(!shown.includes(e.key)) shown.push(e.key); }
+      shown = shown.slice(0, MAX);
+      render(firstLoad ? [] : added.map(e => e.key));
+      showCount(entries.length, !firstLoad && added.length > 0);
+      firstLoad = false;
+    }catch(e){ console.warn('[collection]', e); }
+  }
+
+  /* ---------- layout ---------- */
+  // number of films on screen → [columns, rows]
+  const GRID = { 1:[1,1], 2:[2,1], 3:[2,2], 4:[2,2], 5:[3,2], 6:[3,2], 7:[3,3], 8:[3,3], 9:[3,3],
+                 10:[4,3], 11:[4,3], 12:[4,3], 13:[4,4], 14:[4,4], 15:[4,4], 16:[4,4] };
+  function render(freshKeys){
+    const grid = $('grid');
+    const n = shown.length;
+    $('idle').classList.toggle('hidden', n > 0);
+    $('count').classList.toggle('hidden', n === 0);
+    // remove tiles that left the screen
+    for(const [k, t] of tiles) if(!shown.includes(k)){ t.stop(); t.el.remove(); tiles.delete(k); }
+    if(!n) return;
+    const [cols, rows] = GRID[n];
+    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    // spare cells make the newest films bigger: the newest takes 2×2 if 3 cells are spare,
+    // otherwise the newest ones become two rows tall, one spare cell each
+    let spare = cols * rows - n;
+    shown.forEach((k, i) => {
+      let t = tiles.get(k);
+      const e = entries.find(x => x.key === k);
+      if(!e) return;
+      if(!t){ t = makeTile(e); tiles.set(k, t); grid.appendChild(t.el); }
+      else t.update(e);
+      let cs = 1, rs = 1;
+      if(i === 0 && spare >= 3){ cs = 2; rs = 2; spare -= 3; }
+      else if(spare >= 1 && rows > 1){ rs = 2; spare -= 1; }
+      t.el.style.order = i;                       // CSS order: no DOM moves, so films never restart
+      t.el.style.gridColumn = `span ${cs}`;
+      t.el.style.gridRow = `span ${rs}`;
+      // caption size follows the tile size
+      const share = Math.sqrt((cs / cols) * (rs / rows));
+      t.el.style.setProperty('--fs', `${Math.max(9, Math.min(17, 17 * share * 1.15))}px`);
+      if(freshKeys.includes(k)){ t.el.classList.add('fresh'); setTimeout(() => t.el.classList.remove('fresh'), 6000); }
+    });
+  }
+
+  function makeTile(e){
+    const el = document.createElement('div');
+    el.className = 'tile';
+    el.innerHTML = '<video muted playsinline class="wait"></video><div class="cap"><div class="words"></div><div class="meta"></div></div>';
+    const vid = el.querySelector('video');
+    let urls = e.urls, part = 0, stopped = false, current = null;
+    const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+    const caption = x => {
+      el.querySelector('.words').innerHTML = SHOW_WORDS && x.words ? `“${esc(x.words)}”` : '';
+      el.querySelector('.words').classList.toggle('b', x.person === 'b');
+      const when = new Date(x.t || Date.now());
+      el.querySelector('.meta').textContent = `${x.state ? x.state + ' · ' : ''}${when.toLocaleDateString(undefined, { month:'short', day:'numeric' })}`;
+    };
+    caption(e);
+    async function play(){
+      if(stopped) return;
+      const src = await localUrl(urls[part % urls.length]);
+      if(stopped){ if(src.startsWith('blob:')) URL.revokeObjectURL(src); return; }
+      if(current && current.startsWith('blob:')) URL.revokeObjectURL(current);
+      current = src;
+      vid.loop = urls.length === 1;       // one part: loop it; several: play them in order
+      vid.src = src;
+      vid.play().catch(()=>{});
+    }
+    vid.addEventListener('playing', () => { vid.classList.remove('wait'); el.classList.add('in'); });
+    vid.addEventListener('ended', () => { part = (part + 1) % urls.length; play(); });
+    vid.addEventListener('error', () => setTimeout(() => { part = (part + 1) % urls.length; play(); }, 3000));
+    play();
+    return {
+      el,
+      update(x){
+        caption(x);
+        const grew = x.urls.length !== urls.length;
+        urls = x.urls;
+        if(grew) vid.loop = urls.length === 1;   // a later part arrived: play the parts in order from now on
+      },
+      stop(){ stopped = true; vid.pause(); if(current && current.startsWith('blob:')) URL.revokeObjectURL(current); },
+    };
+  }
+
+  // more films than tiles: every ROTATE_MS one tile (never the newest) shows a film that was off screen
+  setInterval(() => {
+    if(shown.length < MAX || shown.length < 2) return;
+    const off = entries.filter(e => !shown.includes(e.key));
+    if(!off.length) return;
+    const pos = 1 + Math.floor(Math.random() * (shown.length - 1));
+    const incoming = off[Math.floor(Math.random() * off.length)];
+    shown[pos] = incoming.key;
+    render([]);
+  }, ROTATE_MS);
+
+  function showCount(n, flash){
+    $('count').innerHTML = `<b class="${flash ? 'new' : ''}">${n}</b>${n === 1 ? 'film' : 'films'} in the collection`;
+    if(flash) setTimeout(() => { const b = $('count').querySelector('b'); if(b) b.className = ''; }, 4000);
   }
 
   /* ---------- fullscreen + cursor ---------- */
@@ -281,7 +285,6 @@
     if(!token && params.get('code')) await unlockWith(params.get('code'));
     await refresh();
     setInterval(refresh, POLL_MS);
-    loop();
   })();
 })();
 </script>
