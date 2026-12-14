@@ -631,9 +631,9 @@
   // each participant gets their own film of FILM_PARTS parts (3 x 8 s = 24 s each, 48 s for the pair)
   // ?parts=1 → one part each (cheaper for testing) · Veo part length: 4, 6 or 8 s
   const FILM_PARTS = Math.min(4, Math.max(1, Number(params.get('parts')) || 3));
-  // GALLERY: films use Veo 3.1 Lite (about half the cost of Fast).
-  // ?video=fast → back to Veo 3.1 Fast, like identity-machine.html
-  const VIDEO_TIER = params.get('video') === 'fast' ? 'fast' : 'lite';
+  // GALLERY: films use Veo 3.1 Fast (Replicate disabled Veo 3.1 Lite in Dec 2026).
+  // ?video=lite → ask for Lite (the server falls back to Fast if Lite is refused)
+  const VIDEO_TIER = params.get('video') === 'lite' ? 'lite' : 'fast';
   const VIDEO_SECONDS = 8;
   // true → portraits and films are always landscape 16:9, to fill the projectors
   // false → tall 3:4 / 9:16 (only turns wide when a projector window is open)
