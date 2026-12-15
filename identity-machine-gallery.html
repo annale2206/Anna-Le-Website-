@@ -640,7 +640,7 @@
   // from the last frame of the part before, so it plays as one unbroken shot.
   // each participant gets their own film of FILM_PARTS parts (3 x 8 s = 24 s each, 48 s for the pair)
   // ?parts=1 → one part each (cheaper for testing) · Veo part length: 4, 6 or 8 s
-  const FILM_PARTS = Math.min(4, Math.max(1, Number(params.get('parts')) || 3));
+  let FILM_PARTS = Math.min(4, Math.max(1, Number(params.get('parts')) || 3));   // gallery one visitor: 1 (see setSolo)
   // GALLERY: films use Veo 3.1 Fast (Replicate disabled Veo 3.1 Lite in Dec 2026).
   // ?video=lite → ask for Lite (the server falls back to Fast if Lite is refused)
   const VIDEO_TIER = params.get('video') === 'lite' ? 'lite' : 'fast';
@@ -833,6 +833,7 @@
     EYES_OPEN_SECONDS = BASELINE_SECONDS;      // never switches to eyes closed
     SCAN_SECONDS = Math.max(5, Number(params.get('scan')) || 10);
     READING_SECONDS = 5;
+    FILM_PARTS = Math.min(4, Math.max(1, Number(params.get('parts')) || 1));   // one 8-second film per visitor
     WORN_HOLD_SECONDS = 3;
     document.body.classList.add('solo');
     $('cap-1').textContent = SOLO_CAP1;
