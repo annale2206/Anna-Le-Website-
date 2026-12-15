@@ -109,7 +109,8 @@ export async function checkFilm(id) {
   const name = Buffer.from(id.slice(2).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString();
   if (!/^projects\/[^/]+\/locations\/[^/]+\/publishers\/google\/models\/[^/]+\/operations\/[A-Za-z0-9-]+$/.test(name))
     return { status: 'failed', output: null, error: 'bad id' };
-  const d = await google(':fetchPredictOperation', { operationName: name });
+  // ask the same model that made the film (the studio uses full Veo 3.1, the gallery Veo 3.1 Fast)
+  const d = await google(':fetchPredictOperation', { operationName: name }, name.split('/models/')[1].split('/')[0]);
   if (!d.done) return { status: 'processing', output: null, error: null };
   if (d.error) return { status: 'failed', output: null, error: d.error.message || 'Veo failed' };
   const v = d.response && d.response.videos && d.response.videos[0];
