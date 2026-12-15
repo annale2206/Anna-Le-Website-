@@ -2058,14 +2058,14 @@
   // Each answer describes a person or what they do, so the portrait and film prompts
   // ("the person in this image is …") still read well. [question, example answer]
   const QUESTIONS = [
-    ['who are you becoming?', 'a dancer by the sea'],
+    ['who are you becoming?', 'a marine biologist by the sea'],
     ['who will you be in ten years?', 'a teacher with a big garden'],
     ['what is your future self doing right now?', 'painting in a sunlit studio'],
     ['if you could wear another self for a day, who would it be?', 'a jazz singer in Paris'],
     ['who does your younger self hope you become?', 'an astronaut'],
     ['describe the you that no one has met yet', 'a fearless speaker on a big stage'],
     ['what would your bravest self be doing?', 'climbing a mountain at dawn'],
-    ['who are you when no one is watching?', 'a dancer in the kitchen'],
+    ['who are you when no one is watching?', 'a singer in the kitchen'],
     ['in another life, what would your persona do for work?', 'a lighthouse keeper'],
     ['where is your future self, and what are they doing?', 'opening a bakery in my hometown'],
     ['who would you be if you were not afraid?', 'a musician on a big stage'],
@@ -2545,7 +2545,7 @@
     const sc = r.scenes[i];
     const res = await fetch('/api/generate-video', {
       method:'POST', headers: authHeaders({ 'Content-Type':'application/json' }),
-      body: JSON.stringify({ image: startImage, prompt: sc.motion, visitor: r.intent, duration: VIDEO_SECONDS, aspect: r.wide ? '16:9' : '9:16', tier: VIDEO_TIER,
+      body: JSON.stringify({ image: startImage, prompt: sc.motion, visitor: r.intent, duration: VIDEO_SECONDS, aspect: r.wide ? '16:9' : '9:16', tier: VIDEO_TIER, act: SOLO ? 'fit' : '',
                              part: i, eeg: { state:r.state, dominant:sc.band, secondary:r.secondary } })
     });
     if(!res.ok) throw new Error(await describeFailure(res));

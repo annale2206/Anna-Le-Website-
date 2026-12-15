@@ -89,7 +89,7 @@ export default async function handler(req, res) {
   // part: 0 for the first part of the film; later parts start from the last
   // frame of the part before (sent as a JPEG data URL), so the film continues.
   // aspect: '16:9' (wide) or '9:16' (tall, used by the two-person machine)
-  const { image, prompt, visitor, duration, part, aspect, tier } = req.body;
+  const { image, prompt, visitor, duration, part, aspect, tier, act } = req.body;   // act: 'fit' from the gallery kiosk
   const lite = tier === 'lite';
   const aspectRatio = ['16:9', '9:16'].includes(aspect) ? aspect : '16:9';
   const partNum = Math.max(0, Math.min(9, Number(part) || 0));
@@ -104,10 +104,16 @@ export default async function handler(req, res) {
   if (words) {
     // the visitor's words lead: they say what the person DOES;
     // the brain reading sets the energy, light and camera
-    finalPrompt =
-      'The person in this image is ' + words + '. Show them clearly acting this out with visible, ' +
-      'expressive movement of the whole body (for example dancing, performing, walking, gesturing), ' +
-      'not just small facial motion. Energy and light from their brain reading: ' + eegPart;
+    finalPrompt = act === 'fit'
+      // GALLERY (Dec 2026): the movement comes from the words themselves, not a stock dance
+      ? 'The person in this image is ' + words + '. Show them doing exactly what these words describe, ' +
+        'with the actions, objects and place that belong to it (a painter paints at an easel, a doctor cares for a patient, ' +
+        'a gardener tends plants, a pilot flies). Purposeful, natural movement that fits that activity, clearly visible, ' +
+        'not just small facial motion. Do not dance unless the words are about dancing. ' +
+        'Mood, light and camera from their brain reading: ' + eegPart
+      : 'The person in this image is ' + words + '. Show them clearly acting this out with visible, ' +
+        'expressive movement of the whole body (for example dancing, performing, walking, gesturing), ' +
+        'not just small facial motion. Energy and light from their brain reading: ' + eegPart;
   } else {
     finalPrompt = eegPart;
   }
