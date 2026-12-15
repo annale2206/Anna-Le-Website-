@@ -125,6 +125,7 @@ export default async function handler(req, res) {
       const one = p => {
         p = p || {};
         return {
+          question: String(p.question || '').slice(0, 140),   // the question the visitor was asked
           words: cleanVisitorWords(p.words),
           state: String(p.state || '').slice(0, 60),
           reading: String(p.meta || '').slice(0, 200),

@@ -80,13 +80,13 @@ export default async function handler(req, res) {
 
   // GET ?verse=words → only the wait-screen words (to try the writing without making a portrait)
   if (req.method === 'GET' && req.query && req.query.verse) {
-    return res.status(200).json({ verse: await writeVerse(cleanVisitorWords(String(req.query.verse))).catch(e => ({ error: e.message })) });
+    return res.status(200).json({ verse: await writeVerse(cleanVisitorWords(String(req.query.verse)), 9000, req.query.q).catch(e => ({ error: e.message })) });
   }
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Use POST' });
   }
 
-  const { image, prompt, visitor, aspect, verse } = req.body;   // verse: true → also write the wait-screen words (gallery kiosk)
+  const { image, prompt, visitor, aspect, verse, question } = req.body;   // verse: true → also write the wait-screen words (gallery kiosk)
   const aspectRatio = ALLOWED_ASPECTS.includes(aspect) ? aspect : ASPECT_RATIO; // image: base64 selfie, prompt: style from the brain reading, visitor: their own words
 
   if (!image) {
@@ -117,7 +117,7 @@ export default async function handler(req, res) {
     const words = verse ? cleanVisitorWords(visitor) : '';
     const [prediction, written] = await Promise.all([
       replicate.predictions.create({ model: MODEL, input }),
-      words ? writeVerse(words).catch(() => null) : Promise.resolve(null),
+      words ? writeVerse(words, 9000, question).catch(() => null) : Promise.resolve(null),
     ]);
     await chargePortrait(prediction.id);        // NEW MEDIA COIN: charged as the portrait starts
     return res.status(200).json({ id: prediction.id, status: prediction.status, verse: written });

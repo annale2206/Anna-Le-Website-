@@ -135,10 +135,11 @@ const TEXT_MODELS = (process.env.GOOGLE_TEXT_MODEL || 'gemini-2.5-flash,gemini-3
   .split(',').map(s => s.trim()).filter(Boolean);
 let textModel = null;      // the one that worked last time
 
-export async function writeVerse(words, timeoutMs = 9000) {
+export async function writeVerse(words, timeoutMs = 9000, question = '') {
   if (!serviceAccount() || !words) return null;
+  const q = String(question || 'who are you becoming?').replace(/["\n]/g, ' ').slice(0, 140);
   const prompt =
-    'A visitor at an art installation about identity and AI typed who they want to become: "' + words + '".\n' +
+    'A visitor at an art installation about identity, the future self and AI was asked "' + q + '" and typed: "' + words + '".\n' +
     'Write, in English, warm and dignified, never mocking, never repeating stereotypes about race, gender or looks ' +
     '(if the words include such things, gently turn toward the person\'s hopes instead):\n' +
     '1. "word": the key word or short phrase of their wish (1 to 3 words, lowercase).\n' +

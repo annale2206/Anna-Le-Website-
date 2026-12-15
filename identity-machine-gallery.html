@@ -363,6 +363,8 @@
   body.solo #floor .status-led{ bottom:calc(30px + clamp(32px, 2.6vw, 52px)); color:#9fb0b5; font-size:clamp(12px, .9vw, 17px); }
   body.solo #floor .reading-caption{ bottom:26px; max-width:none; font-size:clamp(15px, 1.3vw, 26px); color:#e8f0ee; text-shadow:0 1px 8px #000; }
   /* one visitor: every film joins the collection, so a note instead of a checkbox */
+  /* the visit's question, big: it changes every visit */
+  body.solo #intent .panel-title{ font-family:'VT323', monospace; font-size:clamp(34px, 4vw, 72px); letter-spacing:.01em; text-transform:none; color:#e8f0ee; max-width:1100px; line-height:1.05; text-align:center; margin:0 auto 6px; }
   body.solo #archive-consent{ display:none; }
   body.solo .consent{ cursor:default; }
   /* one visitor: while the portrait and film are made, the portrait stays clear and drifts */
@@ -2052,12 +2054,44 @@
      BOTH PARTICIPANTS' OWN WORDS
      ===================================================================== */
   const intentScreen = $('intent');
+  // GALLERY: a different question each visit, all about the future or persona self.
+  // Each answer describes a person or what they do, so the portrait and film prompts
+  // ("the person in this image is …") still read well. [question, example answer]
+  const QUESTIONS = [
+    ['who are you becoming?', 'a dancer by the sea'],
+    ['who will you be in ten years?', 'a teacher with a big garden'],
+    ['what is your future self doing right now?', 'painting in a sunlit studio'],
+    ['if you could wear another self for a day, who would it be?', 'a jazz singer in Paris'],
+    ['who does your younger self hope you become?', 'an astronaut'],
+    ['describe the you that no one has met yet', 'a fearless speaker on a big stage'],
+    ['what would your bravest self be doing?', 'climbing a mountain at dawn'],
+    ['who are you when no one is watching?', 'a dancer in the kitchen'],
+    ['in another life, what would your persona do for work?', 'a lighthouse keeper'],
+    ['where is your future self, and what are they doing?', 'opening a bakery in my hometown'],
+    ['who would you be if you were not afraid?', 'a musician on a big stage'],
+    ['what self are you growing into?', 'a calm and patient parent'],
+    ['if an algorithm could remake you, who would you ask to become?', 'a poet who travels the world'],
+    ['what is your dream self doing at sunrise?', 'surfing a quiet wave'],
+    ['which version of you would you like to meet?', 'a kind grandmother who tells stories'],
+    ['who is the hero of your next chapter?', 'a doctor in a small village'],
+  ];
+  let question = QUESTIONS[0][0];
+  function pickQuestion(){
+    let last = -1; try{ last = Number(sessionStorage.getItem('im-q')); }catch(e){}
+    let i; do{ i = Math.floor(Math.random() * QUESTIONS.length); }while(i === last && QUESTIONS.length > 1);
+    try{ sessionStorage.setItem('im-q', String(i)); }catch(e){}
+    question = QUESTIONS[i][0];
+    document.querySelector('#intent .panel-title').textContent = question;
+    $('intent-a').placeholder = 'e.g. ' + QUESTIONS[i][1];
+    $('intent-b').placeholder = 'e.g. ' + QUESTIONS[(i + 5) % QUESTIONS.length][1];
+  }
   function cleanIntent(t){
     return String(t || '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, INTENT_MAX);
   }
   PEOPLE.forEach(k=> $(`intent-${k}`).addEventListener('input', ()=>{ $(`intent-count-${k}`).textContent = `${$(`intent-${k}`).value.length} / ${INTENT_MAX}`; }));
   function askIntents(){
     return new Promise(resolve=>{
+      pickQuestion();                       // a new question for every visit
       PEOPLE.forEach(k=>{ $(`intent-${k}`).value = ''; $(`intent-count-${k}`).textContent = `0 / ${INTENT_MAX}`; });
       $('archive-consent').checked = ARCHIVE_DEFAULT;
       showScreen(intentScreen);
@@ -2170,7 +2204,7 @@
       proj.set(k, { mode:'reading', state:R[k].data, words:R[k].intent, meta:R[k].meta, level: SOLO ? '' : `in sync ${Math.round(R.sync.fraction*100)}% of holding time · ${LEVEL_TEXT[R.shared.level]}`, levelKey: SOLO ? '' : R.shared.level });
     });
     PEOPLE.forEach(k=> addToBaseline(pr[k].avg));
-    const info = k => ({ words:R[k].intent, state:R[k].state, meta:R[k].meta, personal:R[k].personal, writing:R[k].writing,
+    const info = k => ({ question, words:R[k].intent, state:R[k].state, meta:R[k].meta, personal:R[k].personal, writing:R[k].writing,
                          eyesClosedAlpha: R[k].eyesClosedAlpha,
                          source: P[k].source === 'remote' ? 'muse (2nd device)' : P[k].source === 'muse' ? 'muse' : 'simulated',
                          parts:R[k].scenes.map(sc=>({ band:sc.band, change:sc.change })) });
@@ -2324,7 +2358,7 @@
     ];
     let items = [];
     const build = v => {
-      const said = r.intent ? [{ html:`“${esc(r.intent)}”`, ms:6000 }] : [];
+      const said = r.intent ? [{ html:`<span class="small" style="opacity:.75">${esc(question)}</span>“${esc(r.intent)}”`, ms:6500 }] : [];
       if(!v){
         items = r.intent ? [...said, { html:'<span class="small">the machine is reading your words…</span>', ms:4500 }, ...closing] : closing;
         return;
@@ -2382,7 +2416,7 @@
   async function requestPortrait(dataURL, prompt, words, r, sid){
     const res = await fetch('/api/generate-persona', {
       method:'POST', headers: authHeaders({ 'Content-Type':'application/json' }),
-      body: JSON.stringify({ image: dataURL, prompt, visitor: words, aspect: r.wide ? '16:9' : '3:4', verse: SOLO && !!words && !r.verse,
+      body: JSON.stringify({ image: dataURL, prompt, visitor: words, aspect: r.wide ? '16:9' : '3:4', verse: SOLO && !!words && !r.verse, question,
                              eeg: { state:r.state, dominant:r.dominant, secondary:r.secondary } })
     });
     if(!res.ok) throw new Error(await describeFailure(res));
