@@ -2416,7 +2416,7 @@
   async function requestPortrait(dataURL, prompt, words, r, sid){
     const res = await fetch('/api/generate-persona', {
       method:'POST', headers: authHeaders({ 'Content-Type':'application/json' }),
-      body: JSON.stringify({ image: dataURL, prompt, visitor: words, aspect: r.wide ? '16:9' : '3:4', verse: SOLO && !!words && !r.verse, question,
+      body: JSON.stringify({ image: dataURL, prompt, visitor: words, aspect: r.wide ? '16:9' : '3:4', verse: SOLO && !!words && !r.verse, question, look: SOLO ? 'future' : '',
                              eeg: { state:r.state, dominant:r.dominant, secondary:r.secondary } })
     });
     if(!res.ok) throw new Error(await describeFailure(res));

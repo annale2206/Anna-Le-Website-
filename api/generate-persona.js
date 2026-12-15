@@ -39,7 +39,16 @@ const ALLOWED_ASPECTS = ['4:3', '3:4', '16:9'];
 
 // Wraps the style prompt so the model edits THIS person rather than
 // inventing a stranger.
-function buildPrompt(style, visitor) {
+// GALLERY (Dec 2026): look 'future' (sent by the one-visitor gallery kiosk) makes the
+// portrait a little younger, glowing and slightly futuristic, still clearly the same person.
+const FUTURE_LOOK =
+  'Beauty and age: make them look a few years younger and radiant, with smooth, clear, glowing skin, ' +
+  'softened fine lines, bright rested eyes and healthy hair, like flattering professional beauty lighting and retouching. ' +
+  'They must stay clearly recognizable as the same person: keep their facial structure, natural skin tone and ethnicity, never lighten their skin. ' +
+  'Add a subtle near-future feel: sleek modern styling, soft luminous or iridescent accents in the clothing or the light, a clean futuristic atmosphere, nothing costume-like. ';
+
+function buildPrompt(style, visitor, look) {
+  const extra = look === 'future' ? FUTURE_LOOK : '';
   const keepIdentity =
     'Keep their face, facial features, skin tone and identity exactly as they are. ' +
     'Do not reshape the face or change their features. ' +
@@ -52,7 +61,7 @@ function buildPrompt(style, visitor) {
       'Turn this photo into a hyperrealistic, high-resolution photograph of the same person as: "' + visitor + '". ' +
       'Fully commit to these words: choose the setting, outfit, hair, styling and pose that fit them, ' +
       'as a real photograph, not a costume or illustration. ' +
-      keepIdentity +
+      keepIdentity + extra +
       'Light and color from their brain reading: ' + style + '. ' +
       'Frame from the waist up or wider so their body and pose are visible and ready to move, ' +
       'sharp focus on the face, true-to-life colors. No text, no watermark.'
@@ -62,7 +71,7 @@ function buildPrompt(style, visitor) {
   // WITHOUT words: the quiet nature portrait from the brain reading.
   return (
     'Turn this photo into a hyperrealistic, high-resolution natural portrait photograph of the same person outdoors in nature. ' +
-    keepIdentity +
+    keepIdentity + extra +
     'Show their natural beauty with flattering soft natural light; no fantasy or special effects. ' +
     'Setting and light from their brain reading: ' + style + '. ' +
     'Head-and-shoulders framing, sharp focus on the eyes, true-to-life colors, like a professional outdoor portrait photograph. No text, no watermark.'
@@ -86,7 +95,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Use POST' });
   }
 
-  const { image, prompt, visitor, aspect, verse, question } = req.body;   // verse: true → also write the wait-screen words (gallery kiosk)
+  const { image, prompt, visitor, aspect, verse, question, look } = req.body;   // verse: true → also write the wait-screen words (gallery kiosk)
   const aspectRatio = ALLOWED_ASPECTS.includes(aspect) ? aspect : ASPECT_RATIO; // image: base64 selfie, prompt: style from the brain reading, visitor: their own words
 
   if (!image) {
@@ -105,7 +114,7 @@ export default async function handler(req, res) {
     const replicate = new Replicate();
 
     const input = {
-      prompt: buildPrompt(style, cleanVisitorWords(visitor)),
+      prompt: buildPrompt(style, cleanVisitorWords(visitor), look),
       image_input: [image],
       resolution: RESOLUTION,
       aspect_ratio: aspectRatio,
