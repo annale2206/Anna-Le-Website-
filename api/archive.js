@@ -36,6 +36,7 @@ const FOLDER = 'identity-machine/videos';
 // only copy files that come from Replicate, so this route can't be used to
 // store anything else
 const FROM_REPLICATE = /^https:\/\/([a-z0-9-]+\.)*replicate\.delivery\//i;
+const FROM_OUR_BLOB = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/identity-machine\/veo\/[A-Za-z0-9-]+\.mp4$/i;
 const MAX_BYTES = 60 * 1024 * 1024;
 
 const COLLECTION = 'im:collection';
@@ -97,6 +98,11 @@ export default async function handler(req, res) {
   try {
     if (kind === 'video') {
       const n = Math.max(1, Math.min(9, Number(part) || 1));
+      // a film made on Google Cloud is already in this Blob store: keep it where it is
+      if (FROM_OUR_BLOB.test(String(url))) {
+        if (collection) await addToCollection({ kind: 'video', day, id: visitorId, person: person === 'b' ? 'b' : 'a', part: n, url: String(url), t: Date.now() });
+        return res.status(200).json({ ok: true, url: String(url) });
+      }
       if (!FROM_REPLICATE.test(String(url))) return res.status(400).json({ error: 'not a Replicate file' });
       const r = await fetch(url);
       if (!r.ok) throw new Error('could not download the video: ' + r.status);

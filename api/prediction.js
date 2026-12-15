@@ -9,8 +9,10 @@
 
 import Replicate from 'replicate';
 import { hasValidToken } from './_auth.js';
+import { isGoogleId, checkFilm } from './_vertex.js';
 
-export const config = { maxDuration: 15 };
+// 60 s: a finished Google film is saved to Vercel Blob during this call
+export const config = { maxDuration: 60 };
 
 export default async function handler(req, res) {
   // only visitors who entered the access code on the page get a valid pass
@@ -19,6 +21,15 @@ export default async function handler(req, res) {
   }
 
   const id = req.query && req.query.id;
+  // films made on Google Cloud (see _vertex.js) have ids starting with g~
+  if (isGoogleId(id)) {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json(await checkFilm(id));
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
   if (!id || !/^[a-z0-9]+$/i.test(id)) {
     return res.status(400).json({ error: 'Missing or invalid id' });
   }

@@ -1,0 +1,126 @@
+// api/_vertex.js  (helper, not a route: files starting with _ don't count
+// toward Vercel's 12-function limit)
+//
+// Makes the films with Google Veo on Vertex AI (Google Cloud), so they are
+// paid from the Google Cloud credit instead of Replicate.
+//
+// SETUP (Vercel → Settings → Environment Variables):
+//   GOOGLE_SERVICE_ACCOUNT_JSON  the whole JSON key file of a Google Cloud
+//                                service account with the "Vertex AI User" role
+//   VIDEO_PROVIDER               optional: 'replicate' switches back to Replicate
+//   GOOGLE_VEO_MODEL             optional, default 'veo-3.1-fast-generate-001'
+//   GOOGLE_VEO_LOCATION          optional, default 'us-central1'
+// Nothing to install: the sign-in to Google is done with Node's own crypto.
+//
+// How a film is made:
+//   startFilm()  → asks Veo to start (predictLongRunning) → an operation name
+//   checkFilm()  → asks how it is going (fetchPredictOperation). When it is
+//                  done, Veo sends the video itself (no Cloud Storage bucket is
+//                  set), and it is saved to Vercel Blob so the page gets a URL.
+
+import crypto from 'crypto';
+import { put } from '@vercel/blob';
+
+const MODEL = process.env.GOOGLE_VEO_MODEL || 'veo-3.1-fast-generate-001';
+const LOCATION = process.env.GOOGLE_VEO_LOCATION || 'us-central1';
+
+let key = null;
+function serviceAccount() {
+  if (key) return key;
+  const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+  if (!raw) return null;
+  try { key = JSON.parse(raw); } catch (e) { return null; }
+  if (!key.client_email || !key.private_key || !key.project_id) { key = null; return null; }
+  return key;
+}
+
+// use Google for films when the key is set (VIDEO_PROVIDER=replicate turns it off)
+export function useGoogle() {
+  return process.env.VIDEO_PROVIDER !== 'replicate' && !!serviceAccount();
+}
+
+// ---- sign in as the service account (OAuth JWT bearer), cached for ~55 min ----
+let cached = { token: null, until: 0 };
+const b64url = b => Buffer.from(b).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+async function accessToken() {
+  if (cached.token && Date.now() < cached.until) return cached.token;
+  const sa = serviceAccount();
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const body = b64url(JSON.stringify({
+    iss: sa.client_email, scope: 'https://www.googleapis.com/auth/cloud-platform',
+    aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600,
+  }));
+  const sig = b64url(crypto.createSign('RSA-SHA256').update(`${head}.${body}`).sign(sa.private_key));
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${head}.${body}.${sig}` }),
+  });
+  const d = await r.json();
+  if (!r.ok || !d.access_token) throw new Error('Google sign-in failed: ' + (d.error_description || d.error || r.status));
+  cached = { token: d.access_token, until: Date.now() + Math.max(60, (d.expires_in || 3600) - 300) * 1000 };
+  return cached.token;
+}
+
+const base = () => `https://${LOCATION}-aiplatform.googleapis.com/v1/projects/${serviceAccount().project_id}/locations/${LOCATION}/publishers/google/models/${MODEL}`;
+
+async function google(path, payload) {
+  const r = await fetch(base() + path, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + await accessToken(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const text = await r.text();
+  let d; try { d = JSON.parse(text); } catch (e) { d = { raw: text.slice(0, 300) }; }
+  if (!r.ok) throw new Error(`Veo ${r.status}: ${(d.error && d.error.message) || d.raw || 'request failed'}`);
+  return d;
+}
+
+// the portrait (an https URL or a data: URL) → { bytesBase64Encoded, mimeType }
+async function imagePart(image) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(image);
+  if (m) return { bytesBase64Encoded: m[2], mimeType: m[1] };
+  const r = await fetch(image);
+  if (!r.ok) throw new Error('could not read the portrait (' + r.status + ')');
+  let type = (r.headers.get('content-type') || 'image/png').split(';')[0].trim();
+  if (!/^image\/(jpeg|png|webp)$/.test(type)) type = 'image/png';
+  return { bytesBase64Encoded: Buffer.from(await r.arrayBuffer()).toString('base64'), mimeType: type };
+}
+
+// start a film → an id the page can poll with /api/prediction?id=...
+export async function startFilm({ image, prompt, seconds, aspectRatio, negativePrompt }) {
+  const d = await google(':predictLongRunning', {
+    instances: [{ prompt, image: await imagePart(image) }],
+    parameters: {
+      aspectRatio, durationSeconds: seconds, resolution: '720p',
+      generateAudio: false, sampleCount: 1, personGeneration: 'allow_adult',
+      resizeMode: 'crop', negativePrompt,
+    },
+  });
+  if (!d.name) throw new Error('Veo did not return an operation');
+  return 'g~' + b64url(d.name);          // ids from Google start with g~
+}
+
+export const isGoogleId = id => typeof id === 'string' && /^g~[A-Za-z0-9_-]{20,600}$/.test(id);
+
+// how is the film going? → { status: 'processing' | 'succeeded' | 'failed', output, error }
+export async function checkFilm(id) {
+  const name = Buffer.from(id.slice(2).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString();
+  if (!/^projects\/[^/]+\/locations\/[^/]+\/publishers\/google\/models\/[^/]+\/operations\/[A-Za-z0-9-]+$/.test(name))
+    return { status: 'failed', output: null, error: 'bad id' };
+  const d = await google(':fetchPredictOperation', { operationName: name });
+  if (!d.done) return { status: 'processing', output: null, error: null };
+  if (d.error) return { status: 'failed', output: null, error: d.error.message || 'Veo failed' };
+  const v = d.response && d.response.videos && d.response.videos[0];
+  if (!v) {
+    const why = (d.response && d.response.raiMediaFilteredReasons || []).join('; ');
+    return { status: 'failed', output: null, error: 'Veo made no video' + (why ? ': ' + why : ' (safety filter)') };
+  }
+  if (v.gcsUri && !v.bytesBase64Encoded) return { status: 'failed', output: null, error: 'video went to Cloud Storage: ' + v.gcsUri };
+  // save the video to Vercel Blob so the page (and the archive) get a normal URL
+  const opId = name.split('/').pop();
+  const blob = await put(`identity-machine/veo/${opId}.mp4`, Buffer.from(v.bytesBase64Encoded, 'base64'), {
+    access: 'public', contentType: v.mimeType || 'video/mp4', addRandomSuffix: false, allowOverwrite: true,
+  });
+  return { status: 'succeeded', output: blob.url, error: null };
+}

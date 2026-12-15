@@ -37,6 +37,7 @@
 import Replicate from 'replicate';
 import { hasValidToken } from './_auth.js';
 import { cleanVisitorWords } from './_words.js';
+import { useGoogle, startFilm } from './_vertex.js';
 
 // ASYNC UPDATE (Oct 2026): this route no longer waits for the video (Vercel
 // was timing out). It starts the job and returns { id } right away; the page
@@ -116,6 +117,19 @@ export default async function handler(req, res) {
       !(/^https:\/\//.test(image) || /^data:image\/(jpeg|png);base64,/.test(image)) ||
       image.length > 4000000) {
     return res.status(400).json({ error: 'No usable image provided' });
+  }
+
+  // GOOGLE (Dec 2026): when GOOGLE_SERVICE_ACCOUNT_JSON is set, films are made
+  // with Veo on Google Cloud (Vertex AI) and paid from the Google Cloud credit.
+  // If Google refuses for any reason, the film is made on Replicate as before.
+  if (useGoogle()) {
+    try {
+      const id = await startFilm({ image, prompt: finalPrompt, seconds, aspectRatio,
+        negativePrompt: 'distorted face, warped features, extra limbs, text, watermark' });
+      return res.status(200).json({ id, status: 'starting', provider: 'google' });
+    } catch (err) {
+      console.warn('[generate-video] Google Veo refused, using Replicate instead:', err.message);
+    }
   }
 
   if (!process.env.REPLICATE_API_TOKEN) {
