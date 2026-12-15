@@ -127,18 +127,32 @@
 
   /* ---------- local copies: each film downloads once, replays from this computer ---------- */
   const FILM_CACHE = 'persona-films-v1';
+  // A film already saved on this computer plays from the saved copy. A new film
+  // plays straight from the internet at once (it streams, so a slow connection
+  // still shows it within seconds) and is saved in the background for replays.
+  const saving = new Set();
+  function saveLater(url){
+    if(saving.has(url) || !('caches' in window)) return;
+    saving.add(url);
+    // wait a minute first, so on a slow connection the saving doesn't slow down the first showing
+    setTimeout(async()=>{
+      try{
+        const c = await caches.open(FILM_CACHE);
+        if(await c.match(url)) return;
+        const net = await fetch(url, { mode:'cors' });
+        if(net.ok) await c.put(url, net);
+      }catch(e){}
+      saving.delete(url);
+    }, 60000);
+  }
   async function localUrl(url){
     try{
       if(!('caches' in window)) return url;
       const c = await caches.open(FILM_CACHE);
-      let r = await c.match(url);
-      if(!r){
-        const net = await fetch(url, { mode:'cors' });
-        if(!net.ok) return url;
-        await c.put(url, net.clone());
-        r = net;
-      }
-      return URL.createObjectURL(await r.blob());
+      const r = await c.match(url);
+      if(r) return URL.createObjectURL(await r.blob());
+      saveLater(url);
+      return url;
     }catch(e){ return url; }
   }
 
