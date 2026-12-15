@@ -151,6 +151,7 @@
     flex-direction: column !important; gap: 0 !important; padding: 0 !important;
   }
   #camFrame { order: -1; align-self: stretch !important; position: relative; }
+  #preview { filter: brightness(1.12) contrast(1.1) saturate(1.12); }
   #preview { border-radius: 0 !important; border: 0 !important; border-bottom: 3px solid rgba(255,255,255,.85) !important; box-shadow: none !important; }
   #view { flex: 1; min-height: 0; }
   #back { left: max(12px, calc(50vw - min(100vw, 100vh * 9 / 16) / 2 + 12px)); top: auto; bottom: 14px; }
@@ -507,7 +508,7 @@ const setStatus = m => { statusEl.textContent = m; };
 
 /* ---------- renderer & scenes ---------- */
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.domElement.className = 'gl';
 stage.prepend(renderer.domElement);
@@ -658,7 +659,7 @@ async function startCamera() {
   }
   try {
     setStatus('Asking for camera access.');
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode: 'user' }, audio: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 }, facingMode: 'user' }, audio: false });
     video.srcObject = stream;
     await video.play();
     await listCameras();
@@ -774,7 +775,7 @@ function sizeFrame() {
   if (key === frameKey) return;
   frameKey = key;
   frame.style.width = w + 'px'; frame.style.height = h + 'px';
-  const dpr = Math.min(devicePixelRatio, 2);
+  const dpr = Math.min(devicePixelRatio, 1.25);
   preview.width = Math.round(w * dpr); preview.height = Math.round(h * dpr);
 }
 new ResizeObserver(() => { frameKey = ''; }).observe($('#stage'));
@@ -1071,9 +1072,9 @@ function drawEyeHUD(L, u, W, H, X, Y) {
   const g = pctx;
   // scan lines + vignette
   if (!scanPat) { const c = document.createElement('canvas'); c.width = 4; c.height = 4; const x = c.getContext('2d'); x.fillStyle = 'rgba(0,0,0,.16)'; x.fillRect(0, 0, 4, 1); scanPat = g.createPattern(c, 'repeat'); }
-  g.save(); g.fillStyle = scanPat; g.fillRect(0, 0, W, H);
+  g.save();
   const vg = g.createRadialGradient(W * .45, H * .5, H * .25, W * .5, H * .5, W * .7);
-  vg.addColorStop(0, 'rgba(0,10,8,0)'); vg.addColorStop(1, 'rgba(0,10,8,.62)');
+  vg.addColorStop(0, 'rgba(0,10,8,0)'); vg.addColorStop(1, 'rgba(0,10,8,.32)');
   g.fillStyle = vg; g.fillRect(0, 0, W, H);
   g.restore();
 
@@ -1168,7 +1169,7 @@ function drawEyeHUD(L, u, W, H, X, Y) {
     g.globalAlpha = pop; hudText('PRINT', W / 2, H * .14, 40 * u * (1 + .3 * (1 - pop)), HUD_PINK, 'center'); g.restore();
   }
   hudText('REC ●', 24 * u, 30 * u, 13 * u, (now / 500 | 0) % 2 ? HUD_PINK : 'rgba(255,92,138,.35)');
-  hudText('PUPPET LAB · BLINK PRINTER', 24 * u, H - 20 * u, 11 * u, HUD_DIM);
+  hudText(`PRINTING MACHINE · CAM ${video.videoWidth}×${video.videoHeight}`, 24 * u, H - 20 * u, 11 * u, video.videoHeight < 720 ? HUD_PINK : HUD_DIM);
 }
 
 // "print" set beside the eye, with two small dots, popping when you blink
@@ -1212,7 +1213,8 @@ function drawPreview(has) {
     const [a, b] = both ? [33, 263] : [263, 362];
     const ex = (lm[a].x + lm[b].x) / 2, ey = (lm[a].y + lm[b].y) / 2;
     const ew = Math.hypot((lm[a].x - lm[b].x) * vw, (lm[a].y - lm[b].y) * vh);
-    const tk = (both ? .5 : .3) * W / Math.max(ew, 1) * camZoom;   // the zoom buttons still work in close-up
+    // frame the eye, but never stretch a camera pixel over more than ~3 screen pixels, so it stays sharp
+    const tk = Math.min((both ? .5 : .3) * W / Math.max(ew, 1), Math.max(3.2, W / vw)) * camZoom;
     const tx = both ? .5 : .4, ty = both ? .45 : .5;
     const sm = eyeCam.k ? .18 : 1;
     eyeCam.k = (eyeCam.k || tk) + (tk - (eyeCam.k || tk)) * sm;
@@ -2135,10 +2137,11 @@ function layoutModels() {
 }
 function frameModels() {
   // she fills the lower part of the 9:16 screen, feet to the top of the pom-poms
-  const halfW = shownCount === 2 ? 1.75 : 0.62, halfH = 0.98;
+  const halfW = shownCount === 2 ? 1.75 : 0.66, halfH = 1.1;
   const vt = Math.tan(THREE.MathUtils.degToRad(mCam.fov / 2)), ht = vt * mCam.aspect;
   const dist = Math.max(halfH / vt, halfW / ht) * 1.04;
-  mCam.position.set(0, 0.92, dist); controls.target.set(0, 0.9, 0);
+  // a little from above, so the reel on the floor in front of her feet stays in view
+  mCam.position.set(dist * .3, 1.25, dist * .96); controls.target.set(0, 0.8, 0.15);   // a slight three-quarter view shows the reel's side
 }
 $('#showBones').addEventListener('change', e => models.forEach(m => { if (m.helper) m.helper.visible = e.target.checked; }));
 $('#depth').addEventListener('input', e => $('#depthOut').textContent = e.target.value);
@@ -2393,6 +2396,19 @@ const CW = 512, CH = 512, ACOLS = 8, AROWS = 8;     // 400×480 portrait picture
 const atlas = document.createElement('canvas'); atlas.width = CW * ACOLS; atlas.height = CH * AROWS;
 const actx = atlas.getContext('2d');
 const atlasTex = new THREE.CanvasTexture(atlas); atlasTex.colorSpace = THREE.SRGBColorSpace; atlasTex.anisotropy = 4;
+atlasTex.generateMipmaps = false; atlasTex.minFilter = THREE.LinearFilter;      // lets single frames be updated on their own
+const cellCv = document.createElement('canvas');
+let cellTex = null, atlasReady = false;
+// copy one finished frame into the big film texture, instead of re-sending all 4096×4096 pixels
+function uploadCell(x0, y0) {
+  if (!atlasReady) { atlasTex.needsUpdate = true; return; }
+  cellCv.width = CW; cellCv.height = CH;
+  cellCv.getContext('2d').drawImage(atlas, x0, y0, CW, CH, 0, 0, CW, CH);
+  if (!cellTex) { cellTex = new THREE.CanvasTexture(cellCv); cellTex.colorSpace = THREE.SRGBColorSpace; cellTex.generateMipmaps = false; cellTex.minFilter = THREE.LinearFilter; }
+  cellTex.needsUpdate = true;
+  try { renderer.copyTextureToTexture(new THREE.Vector2(x0, atlas.height - y0 - CH), cellTex, atlasTex); }
+  catch (e) { console.warn(e); atlasTex.needsUpdate = true; }
+}
 const eyeCv = document.createElement('canvas'); eyeCv.width = 400; eyeCv.height = 224;
 const ectx = eyeCv.getContext('2d');
 let haveEyes = false, cellIdx = 0;
@@ -2696,7 +2712,7 @@ function drawFaceCell(x0, y0, img) {
     g.beginPath(); g.roundRect(x0 + 14, yy, 26, 36, 6); g.roundRect(x0 + 472, yy, 26, 36, 6); g.fill();
   }
   g.restore();
-  atlasTex.needsUpdate = true;
+  uploadCell(x0, y0);
 }
 function drawFilmCell(cell, img, line, color) {
   const x0 = (cell % ACOLS) * CW, y0 = Math.floor(cell / ACOLS) * CH;
@@ -2747,7 +2763,7 @@ const nextCell = () => (cellIdx = cellIdx % (ACOLS * AROWS - 1) + 1);
 
 // keep a fresh crop of both eyes while they're open
 /* ---------- whole-face portrait: high resolution, studio-style light ---------- */
-const FACE_W = 800, FACE_H = 960;
+const FACE_W = 400, FACE_H = 480;
 const faceRaw = document.createElement('canvas'); faceRaw.width = FACE_W; faceRaw.height = FACE_H;
 const faceOut = document.createElement('canvas'); faceOut.width = FACE_W; faceOut.height = FACE_H;
 const faceProbe = document.createElement('canvas'); faceProbe.width = 32; faceProbe.height = 38;
@@ -2779,7 +2795,7 @@ function lightFace(src, out) {
   g.save();
   g.filter = `brightness(${bright.toFixed(3)}) contrast(1.08) saturate(1.12)`;
   g.drawImage(src, 0, 0);
-  g.filter = `blur(3px) brightness(${bright.toFixed(3)}) contrast(1.02) saturate(1.1)`;   // soft-focus skin pass
+  g.filter = `blur(1.5px) brightness(${bright.toFixed(3)}) contrast(1.02) saturate(1.1)`;   // soft-focus skin pass
   g.globalAlpha = .28; g.drawImage(src, 0, 0);
   g.restore();
   // key light from the upper left, warm fill, gentle vignette
@@ -3061,7 +3077,8 @@ function crochetFlower(petalHex, centreHex, n, r, glowing) {
 
 function removePrinter(Mx) {
   if (!Mx.printer) return;
-  oScene.remove(Mx.printer.group); oScene.remove(Mx.printer.strip); if (Mx.printer.eyeBand) oScene.remove(Mx.printer.eyeBand);
+  oScene.remove(Mx.printer.group); oScene.remove(Mx.printer.strip);
+  if (Mx.printer.reel) { oScene.remove(Mx.printer.reel); Mx.printer.flanges.forEach(m => oScene.remove(m)); } if (Mx.printer.eyeBand) oScene.remove(Mx.printer.eyeBand);
   if (Mx.printer.grassMesh) { oScene.remove(Mx.printer.grassMesh.blades); oScene.remove(Mx.printer.grassMesh.flowers); }
   Mx.printer = null;
 }
@@ -3119,10 +3136,19 @@ function buildPrinter(Mx) {
   geo.setDrawRange(0, 0);
   const strip = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: atlasTex, emissiveMap: atlasTex, emissive: 0xFFFFFF, emissiveIntensity: 0, side: THREE.DoubleSide, roughness: .4, metalness: .12 }));
   strip.frustumCulled = false; oScene.add(strip);
+  // the film reel on the floor: a spiral of the same film, between two dark flanges
+  const MAXR = 700 * 3 * 6, rgeo = new THREE.BufferGeometry();
+  rgeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXR * 3), 3));
+  rgeo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(MAXR * 3), 3));
+  rgeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(MAXR * 2), 2));
+  rgeo.setDrawRange(0, 0);
+  const reel = new THREE.Mesh(rgeo, strip.material); reel.frustumCulled = false; oScene.add(reel);
+  const flangeMat = new THREE.MeshStandardMaterial({ color: 0x24201E, roughness: .55, metalness: .35, side: THREE.DoubleSide });
+  const flanges = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48), flangeMat); m.frustumCulled = false; oScene.add(m); return m; });
   const grassMesh = makeGrass(MAXS);
   const stripW = pwChest * .53;
   const eyeBand = makeEyeBand();
-  Mx.printer = { grassMesh, eyeBand, group, strip, light, rollers, screenTex, screenCtx: sc.getContext('2d'), front, hipF, kneeF, headF, pwChest, pwFace,
+  Mx.printer = { reel, flanges, roll: [], grassMesh, eyeBand, group, strip, light, rollers, screenTex, screenCtx: sc.getContext('2d'), front, hipF, kneeF, headF, pwChest, pwFace,
     stripW, stripW0: stripW, d: stripW * .25 * (2 * CH / CW), pts: [], segs: [], queue: [], extra: 0, MAXS };
   // remember where the face is relative to the head bone, so the printer turns and nods with the head
   const hb = Mx.map.head || Mx.map.neck;
@@ -3221,9 +3247,17 @@ function updatePrinter(Mx, dt) {
   const anchor = P.group.position.clone().addScaledVector(ax.up, -pw * .31).addScaledVector(ax.fwd, pw * .38);
   const out = ax.fwd.clone().multiplyScalar(.12).addScaledVector(ax.up, -1).normalize();
   const d = P.d, pts = P.pts, segs = P.segs;
-  if (!pts.length) {                               // blank leader hanging out of the slot
-    for (let i = 6; i >= 0; i--) { const p = anchor.clone().addScaledVector(out, i * d); pts.push({ p, o: p.clone() }); }
-    for (let i = 0; i < 6; i++) segs.push({ cell: 0, half: i % 2 });
+  // the reel: on the floor in front of her feet, rolling forward as it grows
+  if (!P.roll.length) for (let i = 0; i < 14; i++) P.roll.push({ cell: 0, half: i % 2 });   // leader already wound on
+  const REEL_CORE = P.stripW * .25, REEL_T = P.stripW * .034;
+  const reelLen = P.roll.length * d, reelR = Math.sqrt(REEL_CORE * REEL_CORE + reelLen * REEL_T / Math.PI);
+  const F = f.fwd.clone().setY(0).normalize(), S = f.x.clone().setY(0).normalize();
+  const C = f.feet.clone().setY(reelR + .002).addScaledVector(F, P.kneeF * 1.05 + reelR + .04);
+  const A = C.clone().add(new THREE.Vector3(0, reelR, 0));              // the strip winds on over the top
+  const nHang = Math.ceil(anchor.distanceTo(A) * 1.1 / d) + 1;
+  if (!pts.length) {                               // leader: printer slot all the way down to the reel
+    for (let i = 0; i <= nHang; i++) { const p = A.clone().lerp(anchor, i / nHang); pts.push({ p, o: p.clone() }); }
+    for (let i = 0; i < nHang; i++) segs.push({ cell: 0, half: i % 2 });
   }
   // feed smoothly: speed up, cruise at one frame per 0.45 s, ease to a stop exactly at the end of the last frame
   const vmax = 2 * d / (FRAME_MS / 1000), acc = vmax / .2;
@@ -3241,7 +3275,9 @@ function updatePrinter(Mx, dt) {
     if (!P.queue.length) P.extra = 0;
     for (const r of P.rollers) r.rotation.x += dt * 9 * P.v / vmax;
   }
-  while (segs.length > 2 * 60 + 6) { pts.shift(); segs.shift(); }
+  while (pts.length > nHang + 1) { P.roll.push(segs.shift()); pts.shift(); }
+  while (P.roll.length > 700) P.roll.shift();
+  const reeling = feeding;
   const nowT = performance.now();
   P.light.material.emissiveIntensity = feeding || nowT - blinkFlash < 350 ? 3.5 : .6;
   // LED frames glow, with a faint flicker
@@ -3257,6 +3293,7 @@ function updatePrinter(Mx, dt) {
   const ankle = f.feet.clone().setY(Math.max(.05, f.feet.y + .05)), knee = f.hips.clone().lerp(f.feet, .5);
   for (let s = 0; s < sub; s++) {
     const pin = pts[last]; pin.p.copy(anchor).addScaledVector(out, P.extra); pin.o.copy(pin.p);
+    pts[0].p.copy(A); pts[0].o.copy(A);
     for (let i = 0; i < last; i++) {
       const q = pts[i], vx = (q.p.x - q.o.x) * .95, vy = (q.p.y - q.o.y) * .97, vz = (q.p.z - q.o.z) * .95;
       q.o.copy(q.p); q.p.x += vx; q.p.y += vy + g; q.p.z += vz;
@@ -3276,6 +3313,7 @@ function updatePrinter(Mx, dt) {
         pushOut(q.p, knee, ankle, P.kneeF * 1.02, P.kneeF * .8);
         if (q.p.y < .004) { q.p.y = .004; q.o.y = q.p.y; q.o.x += (q.p.x - q.o.x) * .9; q.o.z += (q.p.z - q.o.z) * .9; }
       }
+      pts[0].p.copy(A);
     }
   }
   // build the ribbon: width runs across the printer's slot
@@ -3308,6 +3346,49 @@ function updatePrinter(Mx, dt) {
   geo.setDrawRange(0, q / 3);
   geo.attributes.position.needsUpdate = geo.attributes.normal.needsUpdate = geo.attributes.uv.needsUpdate = true;
   if (P.grassMesh) updateGrass(P, pts, segs, side, hw, ax, $('#frameMode').value === 'grass');
+  drawReel(P, C, reelR, F, S, REEL_T, hw);
+}
+// the film wound in a spiral: outer end at the top where the strip arrives, older film further in
+function drawReel(P, C, R, F, S, T, hw) {
+  const key = P.roll.length + ':' + C.x.toFixed(3) + ':' + C.z.toFixed(3) + ':' + hw.toFixed(3);
+  P.reel.visible = P.strip.visible; P.flanges.forEach(fl => fl.visible = P.strip.visible);
+  if (key === P.reelKey) return;
+  P.reelKey = key;
+  const g = P.reel.geometry, pos = g.attributes.position.array, nor = g.attributes.normal.array, uv = g.attributes.uv.array;
+  const d = P.d, m = 3, ds = d / m, U = new THREE.Vector3(0, 1, 0);
+  let q = 0, w = 0, theta = 0;
+  const pt = (th, out) => { const r = Math.max(T, R - T * th / (2 * Math.PI)), ph = Math.PI / 2 - th;
+    return out.copy(C).addScaledVector(F, Math.cos(ph) * r).addScaledVector(U, Math.sin(ph) * r); };
+  const nrm = (th, out) => { const ph = Math.PI / 2 - th; return out.copy(F).multiplyScalar(Math.cos(ph)).addScaledVector(U, Math.sin(ph)); };
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), na = new THREE.Vector3(), nb = new THREE.Vector3();
+  for (let k = P.roll.length - 1; k >= 0; k--) {
+    const sg = P.roll[k], col = sg.cell % ACOLS, row = Math.floor(sg.cell / ACOLS);
+    const u0 = col / ACOLS, u1 = (col + 1) / ACOLS;
+    const vNear = 1 - (row * CH + (sg.half ? CH / 2 : 0)) / atlas.height, vFar = 1 - (row * CH + (sg.half ? CH : CH / 2)) / atlas.height;
+    for (let j = 0; j < m; j++) {
+      const r = Math.max(T, R - T * theta / (2 * Math.PI));
+      const th1 = theta + ds / r;
+      pt(theta, a); pt(th1, b); nrm(theta, na); nrm(th1, nb);
+      const va = vNear + (vFar - vNear) * j / m, vb = vNear + (vFar - vNear) * (j + 1) / m;
+      const quad = [[a, -1, na, va], [a, 1, na, va], [b, 1, nb, vb], [a, -1, na, va], [b, 1, nb, vb], [b, -1, nb, vb]];
+      for (const [p, sd, n, vv] of quad) {
+        pos[q] = p.x + S.x * hw * sd; pos[q + 1] = p.y; pos[q + 2] = p.z + S.z * hw * sd;
+        nor[q] = n.x; nor[q + 1] = n.y; nor[q + 2] = n.z; q += 3;
+        uv[w] = sd < 0 ? u0 : u1; uv[w + 1] = vv; w += 2;
+      }
+      theta = th1;
+    }
+  }
+  g.setDrawRange(0, q / 3);
+  g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = g.attributes.uv.needsUpdate = true;
+  // reel flanges on both sides
+  const fr = R + P.stripW * .06, th = P.stripW * .03;
+  P.flanges.forEach((fl, i) => {
+    fl.position.copy(C).addScaledVector(S, (i ? 1 : -1) * (hw + th / 2 + .002));
+    fl.quaternion.setFromUnitVectors(U, S);
+    fl.scale.set(fr, th, fr);
+  });
+  P.reel.visible = P.strip.visible; P.flanges.forEach(fl => fl.visible = P.strip.visible);
 }
 
 /* ---------- 7-second Reel recorder (9:16, 3D on top, camera below) ---------- */
@@ -3393,6 +3474,7 @@ $('#btnRec').addEventListener('click', async () => {
 
 /* ---------- loop ---------- */
 let lastFrameT = 0, frameDt = 1 / 60;
+let firstFrames = 0;
 function tick(t) {
   requestAnimationFrame(tick);
   frameDt = Math.min(.1, Math.max(.001, (t - lastFrameT) / 1000 || 1 / 60)); lastFrameT = t;
@@ -3427,6 +3509,7 @@ function tick(t) {
     renderer.autoClear = false;
     if ($('#printFront').checked) renderer.clearDepth();
     renderer.render(oScene, mCam);
+    if (!atlasReady && ++firstFrames > 2) atlasReady = true;   // the film texture is on the GPU now
     renderer.autoClear = true;
     octx.clearRect(0, 0, stage.clientWidth, stage.clientHeight);
   }
