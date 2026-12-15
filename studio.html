@@ -59,6 +59,13 @@ $('cont').value = q.get('cont') || '';
 $('neg').value = q.get('neg') || '';
 
 let startImage = null, clips = [];
+// ?img=/studio-src/... → start from an image already on this site (same address, so no file picking)
+if (q.get('img')) (async () => {
+  const img = new Image(); img.src = q.get('img'); await img.decode();
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext('2d').drawImage(img, 0, 0); startImage = c.toDataURL('image/jpeg', 0.93); $('preview').src = startImage;
+  say(`image ready: ${c.width} x ${c.height}`);
+})();
 try { clips = JSON.parse(localStorage.getItem('studio-clips') || '[]'); } catch (e) {}
 const showClips = () => {
   $('clips').innerHTML = clips.map((c, i) => `<figure><video src="${c}" muted loop autoplay playsinline crossorigin="anonymous"></video><figcaption>${i + 1}. ${c.split('/').pop()}</figcaption></figure>`).join('');
