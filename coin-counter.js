@@ -30,7 +30,8 @@ export function mountCoin({ token, corner = 'bottom-right', every = 15000 } = {}
   #nm-coin .sub{ font-size:clamp(9px, .7vw, 12px); letter-spacing:.14em; text-transform:uppercase; opacity:.8; }
   #nm-coin .hit{ font-family:'VT323', monospace; font-size:clamp(18px, 1.7vw, 30px); color:#ff6b6b; height:1.15em;
     opacity:0; transition:opacity .6s ease; }
-  #nm-coin.spending .hit{ opacity:1; }`;
+  #nm-coin.spending .hit{ opacity:1; }
+  #nm-coin.empty .num span{ color:#ff6b6b; }`;
   document.head.appendChild(css);
 
   const el = document.createElement('div');
@@ -75,6 +76,12 @@ export function mountCoin({ token, corner = 'bottom-right', every = 15000 } = {}
           if (shown === null || cents > shown) { shown = cents; num.textContent = fmt(cents); }
           target = cents;
           el.classList.add('on');
+          // THE STOP: the money is spent, the machine makes nothing more
+          if (c.stopped && !el.classList.contains('empty')) {
+            el.classList.add('empty');
+            sub.textContent = 'all coins spent · the machine has stopped';
+            window.dispatchEvent(new Event('coin-empty'));
+          }
         }
       }
     } catch (e) { /* the corner is optional */ }

@@ -38,7 +38,7 @@ import Replicate from 'replicate';
 import { hasValidToken } from './_auth.js';
 import { cleanVisitorWords } from './_words.js';
 import { useGoogle, startFilm } from './_vertex.js';
-import { chargeFilm } from './_coin.js';
+import { chargeFilm, canSpend } from './_coin.js';
 
 // ASYNC UPDATE (Oct 2026): this route no longer waits for the video (Vercel
 // was timing out). It starts the job and returns { id } right away; the page
@@ -125,6 +125,9 @@ export default async function handler(req, res) {
       image.length > 4000000) {
     return res.status(400).json({ error: 'No usable image provided' });
   }
+
+  // THE STOP: no new film once the money left can't pay for it
+  if (!(await canSpend('film', seconds))) return res.status(402).json({ error: 'budget used up: the machine has spent all its coins', stopped: true });
 
   // GOOGLE (Dec 2026): when GOOGLE_SERVICE_ACCOUNT_JSON is set, films are made
   // with Veo on Google Cloud (Vertex AI) and paid from the Google Cloud credit.

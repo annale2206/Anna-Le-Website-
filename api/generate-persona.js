@@ -18,7 +18,7 @@
 
 import Replicate from 'replicate';
 import { hasValidToken } from './_auth.js';
-import { chargePortrait } from './_coin.js';
+import { chargePortrait, canSpend } from './_coin.js';
 import { writeVerse } from './_vertex.js';
 import { cleanVisitorWords } from './_words.js';
 
@@ -112,6 +112,9 @@ export default async function handler(req, res) {
       error: 'REPLICATE_API_TOKEN is not set in this project\'s environment variables yet.'
     });
   }
+
+  // THE STOP: no new visitor once the money left can't pay for a portrait and a film
+  if (!(await canSpend('portrait'))) return res.status(402).json({ error: 'budget used up: the machine has spent all its coins', stopped: true });
 
   const style = (prompt && prompt.trim()) ? prompt.trim() : DEFAULT_STYLE;
 
