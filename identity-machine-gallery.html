@@ -566,6 +566,8 @@
 <canvas id="hidden-canvas" style="display:none;"></canvas>
 
 <script type="module">
+  // NEW MEDIA COIN: corner countdown of the Google credit (coin-counter.js); ?coin=0 hides it
+  import { mountCoin } from './coin-counter.js';
   /* =====================================================================
      SETTINGS, edit these
      ===================================================================== */
@@ -796,6 +798,7 @@
   // ?code=8989 in the link → skip the keypad (useful when refreshing during a show)
   if(params.get('code')) setTimeout(()=> checkCode(String(params.get('code')).slice(0, 8)), 300);
 
+  if(params.get('coin') !== '0') mountCoin({ token: () => accessToken, corner: 'bottom-right' });
   const authHeaders = extra => ({ ...(extra || {}), 'x-im-token': accessToken || '' });
 
 
@@ -2288,6 +2291,7 @@
       if(!res.ok){ const why = await describeFailure(res); throw new Error(why); }
       const p = await res.json();
       if(p.status === 'succeeded'){
+        if(p.cost) window.dispatchEvent(new Event('coin-check'));   // a Google film just cost coins
         if(!p.output) throw new Error('replicate finished but returned no output');
         return { url: p.output };
       }

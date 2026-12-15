@@ -28,6 +28,7 @@
 import { put } from '@vercel/blob';
 import { Redis } from '@upstash/redis';
 import { hasValidToken } from './_auth.js';
+import { coinState } from './_coin.js';
 import { cleanVisitorWords } from './_words.js';
 
 export const config = { maxDuration: 60 };
@@ -80,7 +81,9 @@ export default async function handler(req, res) {
   if (!hasValidToken(req)) return res.status(401).json({ error: 'locked' });
   if (req.method === 'GET') {
     res.setHeader('Cache-Control', 'no-store');
-    try { return res.status(200).json({ ...(await listCollection()), now: Date.now() }); }
+    // ?coin=1 → only the NEW MEDIA COIN count (the kiosk asks for this often)
+    if (req.query && req.query.coin) return res.status(200).json({ coin: await coinState() });
+    try { return res.status(200).json({ ...(await listCollection()), coin: await coinState(), now: Date.now() }); }
     catch (err) { return res.status(200).json({ films: [], error: err.message }); }
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use GET or POST' });

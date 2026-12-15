@@ -95,6 +95,7 @@
 
   /* ---------- access code (same codes as the machine) ---------- */
   const TOKEN_KEY = 'im-collection-pass';
+  window.imCollectionToken = () => token;   // for the NEW MEDIA COIN corner below
   let token = null;
   try{ const t = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null'); if(t && t.exp > Date.now()) token = t.token; }catch(e){}
   async function unlockWith(code){
@@ -349,6 +350,12 @@
     setInterval(refresh, POLL_MS);
   })();
 })();
+</script>
+<script type="module">
+  // NEW MEDIA COIN: corner countdown of the Google credit (coin-counter.js); ?coin=0 hides it
+  import { mountCoin } from './coin-counter.js';
+  if(new URLSearchParams(location.search).get('coin') !== '0')
+    mountCoin({ token: () => window.imCollectionToken && window.imCollectionToken(), corner: 'top-left', every: 10000 });
 </script>
 </body>
 </html>
