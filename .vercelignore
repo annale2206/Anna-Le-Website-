@@ -8,3 +8,5 @@ api/garden.js
 !threads-of-becoming-thesis.pdf
 penland-application/
 Claude outputs/
+# experiment-rain's function stays local until it fits in the 12-function limit
+api/generate-scene.js
