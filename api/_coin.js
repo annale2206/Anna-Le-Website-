@@ -61,6 +61,13 @@ async function charge(key, dollars, kind) {
 }
 export const chargePortrait = id => charge('img:' + id, IMAGE(), 'portrait');
 export const chargeFilm = (id, seconds) => charge('vid:' + id, (Number(seconds) || 8) * SECOND(), 'film');
+// the artist's own studio films: full Veo 3.1, COIN_STUDIO_PRICE per second (default $0.20)
+export const chargeStudio = (id, seconds) => charge('studio:' + id, (Number(seconds) || 8) * num(process.env.COIN_STUDIO_PRICE, 0.20), 'studio film');
+export async function canSpendDollars(d) {
+  if (!redis) return true;
+  let spentCents = 0; try { spentCents = Number(await redis.get(SPENT)) || 0; } catch (e) { return true; }
+  return START() - spentCents / 100 >= d - 1e-9;
+}
 
 // { left, start, rate, filmCost, imageCost, last } in coins, for the counter on the screens
 export async function coinState() {

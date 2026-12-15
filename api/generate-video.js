@@ -38,7 +38,8 @@ import Replicate from 'replicate';
 import { hasValidToken } from './_auth.js';
 import { cleanVisitorWords } from './_words.js';
 import { useGoogle, startFilm } from './_vertex.js';
-import { chargeFilm, canSpend } from './_coin.js';
+import { chargeFilm, canSpend, chargeStudio, canSpendDollars } from './_coin.js';
+import { accessCode, soloCode, sameCode } from './_auth.js';
 
 // ASYNC UPDATE (Oct 2026): this route no longer waits for the video (Vercel
 // was timing out). It starts the job and returns { id } right away; the page
@@ -82,6 +83,24 @@ export default async function handler(req, res) {
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Use POST' });
+  }
+
+  // STUDIO (Dec 2026): the artist's own films, from studio.html. Full Veo 3.1 at 1080p,
+  // her own prompt, no visitor wrapping. Needs both access codes, like the wall restart.
+  if (req.body && req.body.studio) {
+    const b = req.body;
+    if (!sameCode(String(b.code || ''), soloCode() + accessCode())) return res.status(403).json({ error: 'wrong code' });
+    if (!useGoogle()) return res.status(500).json({ error: 'Google is not set up' });
+    const secs = [4, 6, 8].includes(Number(b.duration)) ? Number(b.duration) : 8;
+    if (!(await canSpendDollars(secs * 0.20))) return res.status(402).json({ error: 'budget used up', stopped: true });
+    if (!b.image || !b.prompt) return res.status(400).json({ error: 'image and prompt needed' });
+    try {
+      const id = await startFilm({ image: b.image, prompt: String(b.prompt).slice(0, 2000), seconds: secs,
+        aspectRatio: b.aspect === '16:9' ? '16:9' : '9:16', negativePrompt: String(b.negative || '').slice(0, 600),
+        model: b.fast ? 'veo-3.1-fast-generate-001' : 'veo-3.1-generate-001', resolution: '1080p' });
+      await chargeStudio(id, secs);
+      return res.status(200).json({ id, status: 'starting', provider: 'google' });
+    } catch (err) { return res.status(500).json({ error: err.message }); }
   }
 
   // image: portrait URL · prompt: motion from the brain reading (one scene)

@@ -62,10 +62,10 @@ async function accessToken() {
   return cached.token;
 }
 
-const base = () => `https://${LOCATION}-aiplatform.googleapis.com/v1/projects/${serviceAccount().project_id}/locations/${LOCATION}/publishers/google/models/${MODEL}`;
+const base = (model = MODEL) => `https://${LOCATION}-aiplatform.googleapis.com/v1/projects/${serviceAccount().project_id}/locations/${LOCATION}/publishers/google/models/${model}`;
 
-async function google(path, payload) {
-  const r = await fetch(base() + path, {
+async function google(path, payload, model) {
+  const r = await fetch(base(model) + path, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + await accessToken(), 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -88,15 +88,16 @@ async function imagePart(image) {
 }
 
 // start a film → an id the page can poll with /api/prediction?id=...
-export async function startFilm({ image, prompt, seconds, aspectRatio, negativePrompt }) {
+// model / resolution: the studio page (artist's own films) asks for full Veo 3.1 at 1080p
+export async function startFilm({ image, prompt, seconds, aspectRatio, negativePrompt, model, resolution }) {
   const d = await google(':predictLongRunning', {
     instances: [{ prompt, image: await imagePart(image) }],
     parameters: {
-      aspectRatio, durationSeconds: seconds, resolution: '720p',
+      aspectRatio, durationSeconds: seconds, resolution: resolution || '720p',
       generateAudio: false, sampleCount: 1, personGeneration: 'allow_adult',
       resizeMode: 'crop', negativePrompt,
     },
-  });
+  }, model);
   if (!d.name) throw new Error('Veo did not return an operation');
   return 'g~' + b64url(d.name);          // ids from Google start with g~
 }
