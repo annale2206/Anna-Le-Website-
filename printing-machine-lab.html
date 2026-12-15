@@ -144,6 +144,16 @@
     background: rgba(0,0,0,.35); padding: 6px 14px; border-radius: 999px; }
   #back:hover { background: rgba(0,0,0,.55); }
   #stageHint { display: none !important; }
+  html, body { background: #000; }
+  body { display: grid !important; place-items: center; height: 100vh; overflow: hidden; }
+  #stage {
+    width: min(100vw, calc(100vh * 9 / 16)); height: min(100vh, calc(100vw * 16 / 9));
+    flex-direction: column !important; gap: 0 !important; padding: 0 !important;
+  }
+  #camFrame { order: -1; align-self: stretch !important; position: relative; }
+  #preview { border-radius: 0 !important; border: 0 !important; border-bottom: 3px solid rgba(255,255,255,.85) !important; box-shadow: none !important; }
+  #view { flex: 1; min-height: 0; }
+  #back { left: max(12px, calc(50vw - min(100vw, 100vh * 9 / 16) / 2 + 12px)); top: auto; bottom: 14px; }
   .zoomBar { display: none !important; }
 
   /* the stage: a self-healing cutting mat */
@@ -758,8 +768,8 @@ function sizeFrame() {
   const ar = $('#framing').value !== 'full' ? 16 / 9 : crop ? 9 / 16 : vw / vh;
   const cs = getComputedStyle(host);
   const availH = host.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  const availW = (host.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) * (ar > 1 ? .5 : .42);
-  const w = Math.max(80, Math.min(availW, availH * ar)), h = w / ar;
+  const availW = host.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const w = Math.max(80, Math.min(availW, availH * ar * .45)), h = w / ar;     // full width, top of the 9:16 screen
   const key = [w, h, ar].map(Math.round).join('x');
   if (key === frameKey) return;
   frameKey = key;
@@ -1142,7 +1152,7 @@ function drawEyeHUD(L, u, W, H, X, Y) {
   // printed frame slides in after each blink
   if (blinkCount && since < 2600) {
     const slide = Math.min(1, since / 300), fade = since > 2100 ? 1 - (since - 2100) / 500 : 1;
-    const tw2 = 200 * u, th2 = 112 * u, bx = 24 * u - (1 - slide) * (tw2 + 40 * u), by = H - th2 - 48 * u;
+    const tw2 = 150 * u, th2 = 180 * u, bx = 24 * u - (1 - slide) * (tw2 + 40 * u), by = H - th2 - 48 * u;
     g.save(); g.globalAlpha = fade;
     g.drawImage(thumbCv, bx, by, tw2, th2);
     g.strokeStyle = HUD_PINK; g.lineWidth = 2 * u; g.strokeRect(bx, by, tw2, th2);
@@ -2124,10 +2134,11 @@ function layoutModels() {
   if (loaded.length !== shownCount) { shownCount = loaded.length; frameModels(); }
 }
 function frameModels() {
-  const halfW = shownCount === 2 ? 1.75 : 0.9, halfH = 1.1;
+  // she fills the lower part of the 9:16 screen, feet to the top of the pom-poms
+  const halfW = shownCount === 2 ? 1.75 : 0.62, halfH = 0.98;
   const vt = Math.tan(THREE.MathUtils.degToRad(mCam.fov / 2)), ht = vt * mCam.aspect;
-  const dist = Math.max(halfH / vt, halfW / ht) * 1.35;
-  mCam.position.set(0, 0.95, dist); controls.target.set(0, 0.92, 0);
+  const dist = Math.max(halfH / vt, halfW / ht) * 1.04;
+  mCam.position.set(0, 0.92, dist); controls.target.set(0, 0.9, 0);
 }
 $('#showBones').addEventListener('change', e => models.forEach(m => { if (m.helper) m.helper.visible = e.target.checked; }));
 $('#depth').addEventListener('input', e => $('#depthOut').textContent = e.target.value);
@@ -2378,7 +2389,7 @@ $('#btnSnap').addEventListener('click', () => {
 /* ---------- blink printer: eyes -> film frames -> 3D strip ---------- */
 let lastFace = null;
 let faceLm = null, blinkClosed = false, blinkCount = 0, lastBlinkT = 0, blinkFlash = -Infinity, faceFrameNo = 0;
-const CW = 512, CH = 256, ACOLS = 8, AROWS = 8;     // 400×224 picture inside each film frame
+const CW = 512, CH = 512, ACOLS = 8, AROWS = 8;     // 400×480 portrait picture inside each film frame
 const atlas = document.createElement('canvas'); atlas.width = CW * ACOLS; atlas.height = CH * AROWS;
 const actx = atlas.getContext('2d');
 const atlasTex = new THREE.CanvasTexture(atlas); atlasTex.colorSpace = THREE.SRGBColorSpace; atlasTex.anisotropy = 4;
@@ -2673,8 +2684,23 @@ function updateGrass(P, pts, segs, side, hw, ax, on) {
   if (flowers.instanceColor) flowers.instanceColor.needsUpdate = true;
 }
 
+function drawFaceCell(x0, y0, img) {
+  const g = actx, px = x0 + 56, py = y0 + 16, pw = 400, ph = 480;
+  g.save(); g.beginPath(); g.rect(x0, y0, CW, CH); g.clip();
+  g.fillStyle = '#120D0A'; g.fillRect(x0, y0, CW, CH);
+  if (img) { g.imageSmoothingQuality = 'high'; g.drawImage(img, px, py, pw, ph); }
+  else { g.fillStyle = '#2A1F17'; g.fillRect(px, py, pw, ph); }
+  g.fillStyle = '#ECE4D8';
+  for (let i = 0; i < 8; i++) {
+    const yy = y0 + 22 + i * 61;
+    g.beginPath(); g.roundRect(x0 + 14, yy, 26, 36, 6); g.roundRect(x0 + 472, yy, 26, 36, 6); g.fill();
+  }
+  g.restore();
+  atlasTex.needsUpdate = true;
+}
 function drawFilmCell(cell, img, line, color) {
   const x0 = (cell % ACOLS) * CW, y0 = Math.floor(cell / ACOLS) * CH;
+  if (CH === 512) { drawFaceCell(x0, y0, img); return; }
   if ($('#frameMode').value === 'grass') { drawGrassCell(x0, y0); return; }
   if ($('#frameMode').value.startsWith('knit')) { drawKnitCell(x0, y0, $('#frameMode').value, img); return; }
   const px = x0 + 56, py = y0 + 16, pw = 400, ph = 224, fm = $('#frameMode').value;
@@ -2720,7 +2746,71 @@ drawFilmCell(0, null);          // cell 0 = blank leader film
 const nextCell = () => (cellIdx = cellIdx % (ACOLS * AROWS - 1) + 1);
 
 // keep a fresh crop of both eyes while they're open
+/* ---------- whole-face portrait: high resolution, studio-style light ---------- */
+const FACE_W = 800, FACE_H = 960;
+const faceRaw = document.createElement('canvas'); faceRaw.width = FACE_W; faceRaw.height = FACE_H;
+const faceOut = document.createElement('canvas'); faceOut.width = FACE_W; faceOut.height = FACE_H;
+const faceProbe = document.createElement('canvas'); faceProbe.width = 32; faceProbe.height = 38;
+let haveFace = false, lastLm = null;
+// crop the face (forehead to chin, a little hair and neck), level with the eyes, mirrored like the camera view
+function grabFace(lm, ctx) {
+  const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return false;
+  let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+  for (const i of FACE_OVAL) { const p = lm[i]; x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+  const fw = (x1 - x0) * vw, fh = (y1 - y0) * vh; if (fw < 20) return false;
+  const a = lm[33], b = lm[263], ang = Math.atan2((b.y - a.y) * vh, (b.x - a.x) * vw);
+  const cx = (x0 + x1) / 2 * vw, cy = ((y0 + y1) / 2 - (y1 - y0) * .04) * vh;
+  const k = Math.min(FACE_W / (fw * 1.55), FACE_H / (fh * 1.45));
+  ctx.save(); ctx.fillStyle = '#1a1412'; ctx.fillRect(0, 0, FACE_W, FACE_H);
+  ctx.translate(FACE_W / 2, FACE_H / 2); ctx.scale(-1, 1); ctx.rotate(-ang); ctx.scale(k, k);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(video, -cx, -cy); ctx.restore();
+  return true;
+}
+// auto-exposure, soft key light, skin smoothing and sharpening
+function lightFace(src, out) {
+  const p = faceProbe.getContext('2d', { willReadFrequently: true });
+  p.drawImage(src, FACE_W * .25, FACE_H * .2, FACE_W * .5, FACE_H * .55, 0, 0, 32, 38);
+  const d = p.getImageData(0, 0, 32, 38).data; let L = 0;
+  for (let i = 0; i < d.length; i += 4) L += .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2];
+  L /= d.length / 4 * 255;
+  const bright = Math.max(.85, Math.min(1.9, .58 / Math.max(L, .08)));
+  const g = out.getContext('2d', { willReadFrequently: true });
+  g.save();
+  g.filter = `brightness(${bright.toFixed(3)}) contrast(1.08) saturate(1.12)`;
+  g.drawImage(src, 0, 0);
+  g.filter = `blur(3px) brightness(${bright.toFixed(3)}) contrast(1.02) saturate(1.1)`;   // soft-focus skin pass
+  g.globalAlpha = .28; g.drawImage(src, 0, 0);
+  g.restore();
+  // key light from the upper left, warm fill, gentle vignette
+  const key = g.createRadialGradient(FACE_W * .32, FACE_H * .22, 20, FACE_W * .4, FACE_H * .35, FACE_W * .85);
+  key.addColorStop(0, 'rgba(255,246,236,.34)'); key.addColorStop(1, 'rgba(255,246,236,0)');
+  g.globalCompositeOperation = 'soft-light'; g.fillStyle = key; g.fillRect(0, 0, FACE_W, FACE_H);
+  g.fillStyle = 'rgba(255,214,186,.12)'; g.fillRect(0, 0, FACE_W, FACE_H);
+  g.globalCompositeOperation = 'source-over';
+  const vg = g.createRadialGradient(FACE_W / 2, FACE_H * .45, FACE_H * .35, FACE_W / 2, FACE_H * .5, FACE_H * .72);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,6,4,.38)');
+  g.fillStyle = vg; g.fillRect(0, 0, FACE_W, FACE_H);
+  // unsharp mask for crisp eyes and lashes
+  const im = g.getImageData(0, 0, FACE_W, FACE_H), s = im.data, o = new Uint8ClampedArray(s), W4 = FACE_W * 4;
+  for (let y = 1; y < FACE_H - 1; y++) for (let x = 1; x < FACE_W - 1; x++) {
+    const i = (y * FACE_W + x) * 4;
+    for (let c = 0; c < 3; c++) {
+      const v = s[i + c], n = (s[i + c - 4] + s[i + c + 4] + s[i + c - W4] + s[i + c + W4]) / 4;
+      o[i + c] = v + (v - n) * .55;
+    }
+  }
+  im.data.set(o); g.putImageData(im, 0, 0);
+}
+function snapFace(live) {
+  if (live && lastLm && grabFace(lastLm, faceRaw.getContext('2d'))) haveFace = true;
+  if (!haveFace) return null;
+  lightFace(faceRaw, faceOut);
+  return faceOut;
+}
 function captureEyes(lm) {
+  lastLm = lm;
+  if (grabFace(lm, faceRaw.getContext('2d'))) haveFace = true;
   const vw = video.videoWidth, vh = video.videoHeight, a = lm[33], b = lm[263];
   const ax = a.x * vw, ay = a.y * vh, bx = b.x * vw, by = b.y * vh;
   const cx = (ax + bx) / 2, cy = (ay + by) / 2, dist = Math.hypot(bx - ax, by - ay);
@@ -2748,6 +2838,7 @@ function trackBlink(now) {
   // eyes still closed: keep feeding a new frame at the printer's pace
   else if (blinkClosed && now - lastPrintT >= FRAME_MS) { lastPrintT = now; printFrame(false); }
   if (!blinkClosed && b < th * .5 && (faceFrameNo++ % 2 === 0)) captureEyes(fr.faceLandmarks[0]);
+  else if (fr.faceLandmarks && fr.faceLandmarks[0]) lastLm = fr.faceLandmarks[0];
 }
 /* ---------- sound: synthesized live with Web Audio ---------- */
 let actxA = null, master = null, recDest = null, printBusy = 0;
@@ -2797,7 +2888,7 @@ function blinkSounds(isBlink = true) {
   playPrint(start); printBusy = start + .45;
 }
 
-const thumbCv = document.createElement('canvas'); thumbCv.width = 400; thumbCv.height = 224;
+const thumbCv = document.createElement('canvas'); thumbCv.width = 400; thumbCv.height = 480;
 let hudStart = performance.now();
 const TEXT_MODES = ['poem', 'both', 'ledText'];
 let poemIdx = 0, lastLine = '';
@@ -2816,14 +2907,15 @@ let lastPrintT = 0;
 function onBlink() { printFrame(true); }
 function printFrame(isBlink) {
   blinkCount++;
-  if (haveEyes) thumbCv.getContext('2d').drawImage(eyeCv, 0, 0);
+  const face = snapFace(!isBlink);
+  if (face) thumbCv.getContext('2d').drawImage(face, 0, 0, 400, 480);
   blinkSounds(isBlink);
   const cell = nextCell();
   const L = poemLines(), useText = TEXT_MODES.includes($('#frameMode').value) && L.length;
   lastLine = useText ? L[poemIdx % L.length] : '';
   const color = THREADS[poemIdx % THREADS.length];
   if (useText) poemIdx++;
-  drawFilmCell(cell, haveEyes ? eyeCv : null, lastLine, color);
+  drawFilmCell(cell, face || (haveEyes ? eyeCv : null), lastLine, color);
   showNextLine();
   for (const m of models) if (m.printer) m.printer.queue.push({ cell, half: 1 }, { cell, half: 0 });  // bottom half leaves first
   if (isBlink) blinkFlash = performance.now();
@@ -3031,7 +3123,7 @@ function buildPrinter(Mx) {
   const stripW = pwChest * .53;
   const eyeBand = makeEyeBand();
   Mx.printer = { grassMesh, eyeBand, group, strip, light, rollers, screenTex, screenCtx: sc.getContext('2d'), front, hipF, kneeF, headF, pwChest, pwFace,
-    stripW, stripW0: stripW, d: stripW * .25, pts: [], segs: [], queue: [], extra: 0, MAXS };
+    stripW, stripW0: stripW, d: stripW * .25 * (2 * CH / CW), pts: [], segs: [], queue: [], extra: 0, MAXS };
   // remember where the face is relative to the head bone, so the printer turns and nods with the head
   const hb = Mx.map.head || Mx.map.neck;
   if (hb) {
