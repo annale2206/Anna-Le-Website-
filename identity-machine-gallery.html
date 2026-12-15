@@ -580,7 +580,8 @@
   const SOLO_CAP1 = 'tap the camera to take your photo';
   // ?muse=1  → use two real Muse 2 headsets (A and B). Default is simulated signal.
   // ?muse=1&partner=sim → one real headset for A, participant B simulated (for testing)
-  let USE_MUSE = params.get('muse') === '1';
+  // GALLERY: the real Muse headband is the default here; ?muse=0 → simulated signal (for testing)
+  let USE_MUSE = params.get('muse') !== '0';
   const PARTNER_SIM = params.get('partner') === 'sim';
   // ?partner=remote → headband B is connected to a second device (muse-partner.html)
   // and its brainwaves arrive through /api/relay
