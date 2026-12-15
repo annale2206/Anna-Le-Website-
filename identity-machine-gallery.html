@@ -347,6 +347,39 @@
   body.solo .half.a{ width:100%; }
   body.solo .half-tag{ display:none; }
   body.solo .pname{ display:none; }
+
+  /* one visitor: camera, portrait and film fill the whole screen, no black space */
+  body.solo #floor{ padding:0; }
+  body.solo #floor .steps{ display:none; }
+  body.solo #floor .module.current{ animation:solo-in .6s ease; }   /* fade only: a transform would break the full-screen frame */
+  @keyframes solo-in{ from{ opacity:0; } to{ opacity:1; } }
+  body.solo #floor .rig{ position:fixed; inset:0; width:100vw; height:100vh; aspect-ratio:auto; border:none; background:#000; z-index:0; }
+  body.solo #floor .corner{ display:none; }
+  body.solo #floor .rig-screen img.reveal, body.solo #floor .rig-screen img.ghost-portrait,
+  body.solo #floor .rig-screen video.film-layer{ object-fit:cover; background:none; }
+  body.solo #floor::after{ content:''; position:fixed; left:0; right:0; bottom:0; height:28vh; z-index:4; pointer-events:none;
+    background:linear-gradient(to top, rgba(5,7,8,.85), rgba(5,7,8,0)); }
+  body.solo #floor .status-led, body.solo #floor .reading-caption{ position:fixed; left:0; right:0; z-index:5; margin:0 auto; justify-content:center; text-align:center; }
+  body.solo #floor .status-led{ bottom:calc(30px + clamp(32px, 2.6vw, 52px)); color:#9fb0b5; font-size:clamp(12px, .9vw, 17px); }
+  body.solo #floor .reading-caption{ bottom:26px; max-width:none; font-size:clamp(15px, 1.3vw, 26px); color:#e8f0ee; text-shadow:0 1px 8px #000; }
+  /* one visitor: every film joins the collection, so a note instead of a checkbox */
+  body.solo #archive-consent{ display:none; }
+  body.solo .consent{ cursor:default; }
+  /* one visitor: while the portrait and film are made, the portrait stays clear and drifts */
+  body.solo #video-screen img.ghost-portrait{ opacity:1; filter:none; animation:solo-drift 30s ease-in-out infinite alternate; }
+  @keyframes solo-drift{ from{ transform:scale(1.0); } to{ transform:scale(1.08) translateX(-1.5%); } }
+  body.solo #video-screen .glitch-bar{ display:none; }
+  #wait-panel{ position:fixed; left:0; right:0; bottom:18vh; z-index:6;   /* lower third: the face stays visible */ display:none;
+    flex-direction:column; align-items:center; gap:22px; padding:0 6vw; text-align:center; pointer-events:none; }
+  body.solo #wait-panel.show{ display:flex; }
+  #wait-panel .line{ font-family:'VT323', monospace; font-size:clamp(30px, 3.6vw, 64px); line-height:1.1; color:#e8f0ee;
+    text-shadow:0 2px 18px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.9); max-width:1100px; transition:opacity .6s ease, transform .6s ease; }
+  #wait-panel .line.out{ opacity:0; transform:translateY(8px); }
+  #wait-panel .bar{ width:min(360px, 60vw); height:2px; background:rgba(232,240,238,.18); overflow:hidden; position:relative; }
+  #wait-panel .bar i{ position:absolute; top:0; bottom:0; width:30%; background:#43e0c9; animation:wait-scan 1.8s ease-in-out infinite; }
+  @keyframes wait-scan{ from{ left:-30%; } to{ left:100%; } }
+  #wait-panel .what{ font-size:clamp(11px, .9vw, 15px); letter-spacing:.18em; text-transform:uppercase; color:#c8d4d8; text-shadow:0 1px 8px #000; }
+  body.solo #dashboard{ background:linear-gradient(to bottom, rgba(10,13,16,.85), rgba(10,13,16,0)); border-bottom:none; }
   body.solo .pair-cols, body.solo .intent-pair, body.solo .pair-read{ grid-template-columns:1fr; width:min(560px, 92vw); margin-left:auto; margin-right:auto; }
 </style>
 </head>
@@ -400,6 +433,8 @@
 
 <!-- lab floor -->
 <div class="screen" id="floor">
+  <!-- gallery, one visitor: words about their own reading while the portrait and film are made -->
+  <div id="wait-panel"><div class="line"></div><div class="bar"><i></i></div><div class="what"></div></div>
   <div class="steps">
     <button class="step" id="step-1" data-step="1"><span class="stage-num">01</span> subject capture</button>
     <button class="step" id="step-2" data-step="2"><span class="stage-num">02</span> identity synthesis</button>
@@ -566,12 +601,12 @@
   const PERSON = { a:{ name:'A', color:'#43e0c9', turn:'body and gaze turned slightly toward the right of the frame' },
                    b:{ name:'B', color:'#f5b942', turn:'body and gaze turned slightly toward the left of the frame' } };
   // ?scan=20 → scan length in seconds
-  const SCAN_SECONDS = Math.max(5, Number(params.get('scan')) || 15);
+  let SCAN_SECONDS = Math.max(5, Number(params.get('scan')) || 15);
   // ?baseline=15 → personal baseline length in seconds (recorded before the scan)
   // the baseline has two halves: eyes open, then eyes closed (30 s + 30 s by default)
-  const BASELINE_SECONDS = Math.max(10, Number(params.get('baseline')) || 60);
-  const EYES_OPEN_SECONDS = BASELINE_SECONDS / 2;
-  const READING_SECONDS = 8;
+  let BASELINE_SECONDS = Math.max(10, Number(params.get('baseline')) || 60);
+  let EYES_OPEN_SECONDS = BASELINE_SECONDS / 2;
+  let READING_SECONDS = 8;
   // the visitor's own words (optional), mixed with the EEG reading
   const INTENT_MAX = 120;
   // the recording waits for the "start recording" button (or the space bar), so people
@@ -581,7 +616,7 @@
   // on by default; ?screens=local → only projector windows in this same browser
   const REMOTE_SCREENS = params.get('screens') !== 'local';
   const WORN_SENSORS = 3;        // green sensors per person that count as "wearing it"
-  const WORN_HOLD_SECONDS = 5;   // both must stay worn this long before recording starts
+  let WORN_HOLD_SECONDS = 5;     // both must stay worn this long before recording starts
   const INTENT_IDLE_SECONDS = 90;      // nobody typing → continue without words
   // EEG while writing: only the pauses between words are used
   const WRITING_EEG = true;            // false → use only the holding phase
@@ -596,15 +631,16 @@
   // each participant gets their own film of FILM_PARTS parts (3 x 8 s = 24 s each, 48 s for the pair)
   // ?parts=1 → one part each (cheaper for testing) · Veo part length: 4, 6 or 8 s
   const FILM_PARTS = Math.min(4, Math.max(1, Number(params.get('parts')) || 3));
-  // GALLERY: films use Veo 3.1 Lite (about half the cost of Fast).
-  // ?video=fast → back to Veo 3.1 Fast, like identity-machine.html
-  const VIDEO_TIER = params.get('video') === 'fast' ? 'fast' : 'lite';
+  // GALLERY: films use Veo 3.1 Fast (Replicate disabled Veo 3.1 Lite in Dec 2026).
+  // ?video=lite → ask for Lite (the server falls back to Fast if Lite is refused)
+  const VIDEO_TIER = params.get('video') === 'lite' ? 'lite' : 'fast';
   const VIDEO_SECONDS = 8;
   // true → portraits and films are always landscape 16:9, to fill the projectors
   // false → tall 3:4 / 9:16 (only turns wide when a projector window is open)
   const LANDSCAPE = true;
   if(LANDSCAPE) document.body.classList.add('landscape');
   const FILM_CAMERA = 'one continuous slow camera move, no cuts, no scene change';
+  const FILM_SHOW_SECONDS = 30;       // gallery, one visitor: how long the finished film plays before the kiosk resets
   const PORTRAIT_HOLD_SECONDS = 6;    // how long the finished portrait stays up before switching to the video screen          // how long the "signal interpreted as" screen stays up
   const BLINK_THRESHOLD_UV = 120;     // peak-to-peak on AF7/AF8 that counts as a blink
   const MUSE_LIB = './muse.bundle.js'; // local bundle (keep next to this html)
@@ -772,13 +808,21 @@
   // one visitor, one headband: from here on everything runs for participant A only
   function setSolo(){
     SOLO = true; PEOPLE = ['a'];
+    // GALLERY one-visitor timing: a shorter reading, eyes open the whole time
+    // (no eyes-closed half: it only fed a research check, not the portrait).
+    // ?baseline= and ?scan= still override these.
+    BASELINE_SECONDS = Math.max(10, Number(params.get('baseline')) || 20);
+    EYES_OPEN_SECONDS = BASELINE_SECONDS;      // never switches to eyes closed
+    SCAN_SECONDS = Math.max(5, Number(params.get('scan')) || 10);
+    READING_SECONDS = 5;
+    WORN_HOLD_SECONDS = 3;
     document.body.classList.add('solo');
     $('cap-1').textContent = SOLO_CAP1;
     $('status-2').textContent = 'your portrait';
     $('status-3').textContent = 'your film';
     $('scan-title').textContent = 'neural scan';
     $('intent-sub').textContent = 'write a few words for your portrait · pause and think as much as you like · your headband listens between your words';
-    $('consent-text').textContent = "show my film on the gallery wall and save it in the artist's archive";
+    $('consent-text').textContent = 'your film will join the collection on the gallery wall';
     $('connect-a').textContent = 'connect muse';
     $('top-connect-a').textContent = 'connect muse';
     $('use-sim-btn').textContent = 'simulate signal';
@@ -1129,6 +1173,7 @@
   async function connectMuse(k){
     const m = P[k].muse;
     if(m.connected || m.connecting) return;
+    m.reconnecting = false;     // a hand-picked headband replaces the background reconnect
     if(!navigator.bluetooth){
       flashError('this browser has no Bluetooth access, open the page in Chrome or Edge');
       return;
@@ -1180,23 +1225,44 @@
     m.connecting = false; updateSourceUI();
   }
 
-  // a headband dropped: try to reconnect to the same one on its own (no popup needed)
+  // a headband dropped: reconnect to the same one on its own (no popup needed).
+  // GALLERY: keeps trying for as long as it takes (it used to give up after 10 tries,
+  // about 30 s), so a headband that was switched off reconnects as soon as it is
+  // switched back on. Pressing "connect muse" by hand stops this and picks again.
+  const withTimeout = (pr, ms) => Promise.race([pr, new Promise((_, no)=> setTimeout(()=> no(new Error('timed out')), ms))]);
   async function autoReconnect(k){
     const m = P[k].muse;
-    if(m.reconnecting || !m.device) return;
-    m.reconnecting = true; m.connecting = true; updateSourceUI();
-    for(let i=0; i<10 && !m.connected; i++){
-      if(scanScreen.classList.contains('active')) showConnectOverlay(`muse ${k.toUpperCase()} dropped, reconnecting… (${i+1}/10)`);
-      try{ const gatt = await m.device.gatt.connect(); await startClient(k, gatt); }
-      catch(e){ museLog(`${k.toUpperCase()}: reconnect ${i+1} failed: ${e && e.message}`); await sleep(3000); }
+    if(m.reconnecting || !m.device || pageLeaving) return;
+    m.reconnecting = true; updateSourceUI();
+    museLog(`${k.toUpperCase()}: dropped, reconnecting in the background until it is back`);
+    for(let i=0; !m.connected && m.reconnecting; i++){
+      if(scanScreen.classList.contains('active'))
+        showConnectOverlay(SOLO ? `the headband dropped, reconnecting… if its lights are off, turn it back on`
+                                : `muse ${k.toUpperCase()} dropped, reconnecting… if its lights are off, turn it back on`);
+      try{ const gatt = await withTimeout(m.device.gatt.connect(), 15000); await startClient(k, gatt); }
+      catch(e){ museLog(`${k.toUpperCase()}: reconnect ${i+1} failed: ${e && e.message}`); await sleep(Math.min(10000, 3000 + i*1000)); }
     }
-    m.reconnecting = false; m.connecting = false; updateSourceUI();
-    if(!m.connected && scanScreen.classList.contains('active'))
-      showConnectOverlay(`muse ${k.toUpperCase()} disconnected. turn it back on and press connect ${k.toUpperCase()}.`);
-    else if(m.connected && scanScreen.classList.contains('active') && !needsConnecting().length)
-      $('connect-overlay').classList.remove('show');
+    m.reconnecting = false; updateSourceUI();
+    if(m.connected){
+      museLog(`${k.toUpperCase()}: reconnected`);
+      if(scanScreen.classList.contains('active') && !needsConnecting().length) $('connect-overlay').classList.remove('show');
+    }
   }
   let museBusy = false;     // true while a headband is being connected
+
+  // GALLERY: when the page is reloaded or closed, let go of the headbands properly.
+  // Otherwise the browser can keep holding a Muse, it stops showing up in the
+  // "connect muse" list, and only restarting the computer frees it.
+  let pageLeaving = false;
+  window.addEventListener('pagehide', ()=>{
+    pageLeaving = true;       // no background reconnect from here on
+    for(const k of ['a','b']){
+      const m = P[k].muse;
+      m.reconnecting = false;
+      try{ if(m.client) m.client.disconnect(); }catch(e){}
+      try{ if(m.device && m.device.gatt && m.device.gatt.connected) m.device.gatt.disconnect(); }catch(e){}
+    }
+  });
   // watchdog: a connected headband that stops sending brainwaves gets its stream restarted
   setInterval(async ()=>{
     for(const k of PEOPLE){
@@ -1700,7 +1766,7 @@
           const elapsed0 = (now - scan.startAt) / 1000;
           // second half of the baseline: eyes closed. A soft tone marks the change and the end,
           // because nobody can read the screen with their eyes closed.
-          const closed = isBase && elapsed0 >= EYES_OPEN_SECONDS;
+          const closed = !SOLO && isBase && elapsed0 >= EYES_OPEN_SECONDS;   // one visitor: eyes stay open
           if(closed && !scan.closedCue){ scan.closedCue = true; sound.cue(false); }
           scan.eyesClosed = closed;
           const left = Math.max(0, Math.ceil((closed ? BASELINE_SECONDS : EYES_OPEN_SECONDS) - elapsed0));
@@ -1732,7 +1798,7 @@
           $('scan-progress').style.width = Math.min(100, done/total*100) + '%';
 
           if(isBase && elapsed >= BASELINE_SECONDS){
-            sound.cue(true);                         // "open your eyes"
+            if(!SOLO) sound.cue(true);               // "open your eyes" (solo never closes them)
             // writing and holding happen with eyes open, so they are compared with the eyes-open half
             PEOPLE.forEach(k=> rec[k].personal = averageFrames(rec[k].baseFrames));
             startWriting();
@@ -1994,7 +2060,7 @@
         $('intent-go').onclick = $('intent-skip').onclick = null;
         PEOPLE.forEach(k=> $(`intent-${k}`).removeEventListener('input', poke));
         document.activeElement && document.activeElement.blur();
-        archive.on = $('archive-consent').checked;
+        archive.on = SOLO ? true : $('archive-consent').checked;   // gallery, one visitor: every film joins the collection
         resolve({ a: keep ? cleanIntent($('intent-a').value) : '', b: keep ? cleanIntent($('intent-b').value) : '' });
       };
       // Enter in A's box moves to B's box; Enter in B's box continues
@@ -2109,19 +2175,38 @@
     $('cap-2').textContent = SOLO ? R.a.data : `A: ${R.a.data} · B: ${R.b.data} · in sync ${Math.round(R.sync.fraction*100)}%`;
     $('cap-3').textContent = '';
     const stopTimer = startTimer($('status-2'), SOLO ? 'synthesizing your portrait' : 'synthesizing two portraits');
+    if(SOLO){ stopWaitStory(); waitStory = makeWaitStory(R.a); waitStory.show('making your portrait'); }
     const urls = await Promise.all(PEOPLE.map(k=> generatePortrait(k, shots[k], R[k], sid)));
     stopTimer();
+    if(waitStory) waitStory.hide();          // let the portrait be seen on its own
     if(sid !== session) return;
     if(!urls[0] && !urls[1]){ flashError('the machine is resting, try again shortly');  maxStage = 1; showStage(1); photos = {}; $('cap-1').textContent = SOLO ? SOLO_CAP1 : 'participant A: tap the camera to take your photo'; busy = false; return; }
     // start both films right away, but let the pair look at their portraits first
     PEOPLE.forEach((k, i)=>{ if(!urls[i]) halfNote($(`half-3${k}`), `${who(k)}no film, the portrait could not be made`); });
     const filmsDone = Promise.all(PEOPLE.map((k, i)=> urls[i] ? generateFilm(k, urls[i], R[k], sid) : Promise.resolve()));
     await new Promise(res=>setTimeout(res, PORTRAIT_HOLD_SECONDS*1000));
-    if(sid === session) showStage(3);
+    if(sid === session){
+      showStage(3);
+      if(waitStory && players.a && !players.a.film.length) waitStory.show('making your film · usually 1 to 2 minutes');
+    }
     await filmsDone;
+    stopWaitStory();
     if(sid === session){
       busy = false;
-      $('cap-3').textContent = SOLO ? `${R.a.data} · tap to finish` : `A: ${R.a.data} · B: ${R.b.data} · in sync ${Math.round(R.sync.fraction*100)}% · tap to finish`;
+      if(SOLO){
+        // no tap needed: the film plays for a while, then the kiosk is ready for the next visitor
+        const made = players.a && players.a.film.length > 0;
+        const showFor = made ? FILM_SHOW_SECONDS : 12;
+        $('cap-3').textContent = made ? `${R.a.data} · your film joins the collection` : '';
+        for(let left = showFor; left > 0; left--){
+          if(sid !== session) return;
+          if(left <= 5) $('cap-3').textContent = `next visitor in ${left}…`;
+          await sleep(1000);
+        }
+        if(sid === session) resetForNextVisitor();
+      } else {
+        $('cap-3').textContent = `A: ${R.a.data} · B: ${R.b.data} · in sync ${Math.round(R.sync.fraction*100)}% · tap to finish`;
+      }
     }
   });
 
@@ -2217,6 +2302,36 @@
   // Replicate slows new requests down (error 429) when the account's credit is low.
   // Instead of failing, wait and try again a few times.
   const sleep = ms => new Promise(r=> setTimeout(r, ms));
+
+  // GALLERY, one visitor: while the portrait and film are made, show short lines
+  // about the visitor's own reading, one at a time, over their portrait.
+  let waitStory = null;
+  function makeWaitStory(r){
+    const v = VOCAB[r.dominant] || {};
+    const lines = [
+      r.intent ? `“${r.intent}”` : '',
+      `your mind leaned toward ${r.dominant}${v.state ? ' · ' + v.state : ''}`,
+      r.data ? `${r.data} compared with your own resting mind` : '',
+      v.energy ? `your film will move: ${v.energy}` : '',
+      v.light ? `its light: ${v.light}` : '',
+      r.secondary && VOCAB[r.secondary] ? `and underneath, a trace of ${r.secondary} · ${VOCAB[r.secondary].state}` : '',
+      'the machine is imagining who you are becoming',
+      'your film will join the collection on the gallery wall',
+    ].filter(Boolean);
+    const el = $('wait-panel'), line = el.querySelector('.line'), what = el.querySelector('.what');
+    let i = 0, iv = null, swap = null;
+    const next = ()=>{
+      line.classList.add('out');
+      clearTimeout(swap);
+      swap = setTimeout(()=>{ line.textContent = lines[i++ % lines.length]; line.classList.remove('out'); }, 600);
+    };
+    return {
+      show(label){ what.textContent = label || ''; if(iv) return; el.classList.add('show'); next(); iv = setInterval(next, 5500); },
+      hide(){ clearInterval(iv); iv = null; clearTimeout(swap); el.classList.remove('show'); },
+      stop(){ this.hide(); if(waitStory === this) waitStory = null; },
+    };
+  }
+  function stopWaitStory(){ if(waitStory) waitStory.stop(); }
   async function patiently(job, sid, onWait){
     for(let attempt = 0; ; attempt++){
       try{ return await job(); }
@@ -2409,7 +2524,7 @@
       }
       if(sid !== session) return;
       if(!url) break;
-      if(glitching){ glitching = false; stopGlitch(); half.querySelectorAll('img.ghost-portrait').forEach(el=>el.remove()); led3.classList.add('on'); }
+      if(glitching){ glitching = false; stopGlitch(); half.querySelectorAll('img.ghost-portrait').forEach(el=>el.remove()); led3.classList.add('on'); if(k === 'a') stopWaitStory(); }
       player.add(url);
       proj.set(k, { mode:'film', films:[...player.film], extending: i < parts - 1 });
       logSession('video', url);
@@ -2437,10 +2552,15 @@
 
   // tap stage 03 to reset for the next pair (once the films are done).
   // double-tap forces a reset even while something is still generating.
-  videoScreen.addEventListener('click', ()=>{ if(!busy) resetForNextVisitor(); });
-  videoScreen.addEventListener('dblclick', resetForNextVisitor);
+  // gallery, one visitor: taps do nothing here (it resets on its own); Esc resets at any time
+  videoScreen.addEventListener('click', ()=>{ if(!SOLO && !busy) resetForNextVisitor(); });
+  videoScreen.addEventListener('dblclick', ()=>{ if(!SOLO) resetForNextVisitor(); });
+  window.addEventListener('keydown', e=>{
+    if(SOLO && e.key === 'Escape' && floorScreen.classList.contains('active')) resetForNextVisitor();
+  });
   function resetForNextVisitor(){
     session++;
+    stopWaitStory();
     proj.reset();
     busy = false;
     photos = {};

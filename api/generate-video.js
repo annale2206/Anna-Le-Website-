@@ -144,7 +144,18 @@ export default async function handler(req, res) {
     };
 
     // start the job and return right away — the page polls /api/prediction
-    const prediction = await replicate.predictions.create({ model: lite ? LITE_MODEL : MODEL, input });
+    let prediction;
+    try {
+      prediction = await replicate.predictions.create({ model: lite ? LITE_MODEL : MODEL, input });
+    } catch (err) {
+      // Dec 2026: Replicate disabled Veo 3.1 Lite ("Version disabled"). If Lite is
+      // refused for any reason, make the film with Veo 3.1 Fast instead.
+      if (!lite) throw err;
+      console.warn('[generate-video] Lite refused, using Fast instead:', err.message);
+      prediction = await replicate.predictions.create({ model: MODEL, input: {
+        ...input, generate_audio: GENERATE_AUDIO,
+        negative_prompt: 'distorted face, warped features, extra limbs, text, watermark' } });
+    }
     return res.status(200).json({ id: prediction.id, status: prediction.status });
 
   } catch (err) {

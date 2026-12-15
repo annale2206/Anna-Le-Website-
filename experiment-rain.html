@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Experiment — A room in the rain · Anna Le</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;color:#eef1f6;background:#0d1320}
+*{box-sizing:border-box}body{margin:0;min-height:100vh}
+canvas#rain{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+main{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:28px 5vw 60px}
+small{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#a9c8ff}
+.tag{float:right;border:1px solid #5b6b86;border-radius:30px;padding:9px 14px;font-size:11px;letter-spacing:2px}
+h1{font:clamp(34px,6vw,72px)/1.05 Georgia,serif;font-weight:normal;margin:18px 0 12px;max-width:640px}
+.intro{max-width:480px;color:#b6c2d6;line-height:1.6;font-size:14px;margin:0 0 28px}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;align-items:start}
+.frame{position:relative;aspect-ratio:16/9;border:1px solid #33415a;border-radius:16px;overflow:hidden;background:#0a0f19}
+.frame video,.frame img{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
+.frame .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#7d8ba3;font-size:13px;line-height:1.8;padding:20px}
+.frame .badge{position:absolute;left:12px;top:10px;font:11px/1 ui-monospace,monospace;letter-spacing:1px;color:#cfe0ff;background:#0d1320b3;padding:6px 9px;border-radius:20px}
+.frame .clock{position:absolute;right:12px;bottom:10px;font:11px/1 ui-monospace,monospace;color:#cfe0ff;background:#0d1320b3;padding:6px 9px;border-radius:20px}
+.panel{display:flex;flex-direction:column;gap:12px}
+.step{display:flex;flex-direction:column;gap:10px;padding-bottom:6px}
+label{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#93a3bd}
+textarea,input[type=password]{width:100%;font:13px/1.55 system-ui,sans-serif;color:#eef1f6;background:#121a2b;border:1px solid #34425c;border-radius:12px;padding:12px}
+textarea{min-height:170px;resize:vertical}
+#motion{min-height:120px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.chip{text-transform:none;letter-spacing:0;display:flex;gap:8px;align-items:center;font-size:13px;color:#cdd7e6;background:#151f33;border:1px solid #34425c;border-radius:30px;padding:8px 13px;cursor:pointer}
+.chip input{accent-color:#a9c8ff;margin:0}
+button,a.btn{background:#cfe0ff;color:#111a2b;border:0;padding:13px 20px;border-radius:30px;cursor:pointer;font:inherit;font-size:13px;text-decoration:none}
+button.secondary,a.btn{background:#18233a;color:#d8e2f2;border:1px solid #3d4c68}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.busy{cursor:wait}
+#status{font-size:12px;color:#b6c2d6;min-height:1.5em;line-height:1.6}
+.note{font-size:11px;color:#7d8ba3;line-height:1.6;margin:0}
+[hidden]{display:none !important}
+@media(max-width:820px){.grid{grid-template-columns:1fr}.tag{float:none;display:table;margin-bottom:14px}}
+</style>
+<canvas id="rain" aria-hidden="true"></canvas>
+<main>
+  <span class="tag">EXPERIMENT / 02</span><small>Anna Le · living studies</small>
+  <h1>A room<br>in the rain.</h1>
+  <p class="intro">An eight-second study: a young woman reading and writing at her desk while the city rains behind the glass. Plants, crochet and books fill the room. First a still, then, once it feels right, the still comes alive.</p>
+
+  <div class="grid">
+    <div>
+      <div class="frame">
+        <img id="still" alt="Generated still of the room in the rain" hidden>
+        <video id="film" playsinline loop hidden></video>
+        <div class="empty" id="empty">step 1 makes a still image here<br><span style="font-size:11px">about 20 to 60 seconds</span></div>
+        <span class="badge" id="badge" hidden></span>
+        <span class="clock" id="clock" hidden></span>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button id="approve" hidden>approve and animate (8 s)</button>
+        <button class="secondary" id="again" hidden>make another image</button>
+        <button class="secondary" id="mute" hidden>sound on</button>
+        <button class="secondary" id="showStill" hidden>show still</button>
+        <a class="btn" id="dlFilm" hidden download="room-in-the-rain.mp4" target="_blank" rel="noopener">download film</a>
+        <a class="btn" id="dlStill" hidden download="room-in-the-rain.jpg" target="_blank" rel="noopener">download still</a>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div id="lock">
+        <label for="code">access code</label>
+        <input id="code" type="password" inputmode="numeric" maxlength="8" autocomplete="off" style="margin-top:8px">
+      </div>
+
+      <div id="studio" class="panel" hidden>
+        <div class="step">
+          <label for="room">1 · the room (still image)</label>
+          <textarea id="room" spellcheck="true"></textarea>
+          <div class="row">
+            <button id="makeImage">make image</button>
+            <button class="secondary" id="reset">reset prompts</button>
+          </div>
+          <div class="row">
+            <button class="secondary" id="useLofi">use the lofi room image</button>
+            <label class="chip" for="upload">upload an image</label>
+            <input id="upload" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+          </div>
+        </div>
+        <div class="step">
+          <label for="motion">2 · the motion (8 s film)</label>
+          <textarea id="motion" spellcheck="true"></textarea>
+          <div class="row">
+            <label class="chip"><input type="checkbox" id="sound" checked> rain sound</label>
+          </div>
+        </div>
+        <p class="note">Nothing is animated until you approve the image. Approve within an hour: Replicate keeps the image link for about an hour. Roughly: about 10 to 15 cents per image, about $1 per film.</p>
+      </div>
+      <div id="status" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const ROOM_PROMPT =
+`A small, cozy apartment study at blue-hour dusk. Heavy rain streams down a large window behind the desk, and through it a city skyline glows with lit windows and soft neon reflections blurred by the water.
+
+A young woman with long dark hair, wearing an oversized hand-crocheted cardigan, sits at a wooden desk studying, an open thick art theory book and a sketchbook with a pencil in front of her, a laptop beside her showing lines of creative code.
+
+The room is full of her life: trailing pothos and a monstera on the windowsill and shelves, colorful handmade crochet everywhere (a granny-square blanket over the chair, small crochet flowers, a basket of yarn with crochet hooks, an improvised crochet sculpture on the shelf), tall stacks of books and a full bookshelf, a paper sculpture, a mug of tea, a warm desk lamp.
+
+Soft pastel, slightly holographic light mixes with the warm lamp glow; raindrops on the glass cast soft shadows over her face, the plants and the books. Wide shot, shallow depth of field, realistic.`;
+
+const MOTION_PROMPT =
+`She turns a page of the book, then writes notes in the sketchbook with the pencil and glances up at the rain. Rain keeps streaming down the window, the city lights shimmer through the water, steam rises gently from the tea, the plant leaves barely move. Slow, gentle camera push-in. Calm and cinematic.
+
+Sound: steady rain on the window, distant city hum, a page turning, pencil on paper. No music, no speech.`;
+
+// motion for a finished illustration (the lofi room image, or an upload)
+const OWN_MOTION =
+`Animate this illustration, keeping its exact art style, colors, composition and characters. Heavy rain streams down the big window and the city lights shimmer through the wet glass. A soft breeze drifts through the room: loose strands of her dark hair and her fringe sway gently, and the hanging pothos vines and plant leaves sway and flutter. She keeps writing in the open notebook with her pen, her hand moving naturally across the page, blinking softly. The computer monitor on the right now shows a looping animation of a rainy green forest, rain falling through tall trees. Steam rises from the tea cup, the candle flames flicker, the sleeping cat breathes slowly. Static camera with a very slow push-in.
+
+Sound: steady rain on the window, soft wind, pen scratching on paper. No music, no speech.`;
+
+// ---------- remembered drafts, pass and last still (this browser only) ----------
+const store = {
+  get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+  set(k, v){ try{ localStorage.setItem(k, v); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} }
+};
+$('room').value = store.get('rain-room') || ROOM_PROMPT;
+$('motion').value = store.get('rain-motion') || MOTION_PROMPT;
+$('room').addEventListener('input', () => store.set('rain-room', $('room').value));
+$('motion').addEventListener('input', () => store.set('rain-motion', $('motion').value));
+$('reset').onclick = () => {
+  $('room').value = ROOM_PROMPT; $('motion').value = MOTION_PROMPT;
+  store.set('rain-room', ROOM_PROMPT); store.set('rain-motion', MOTION_PROMPT);
+};
+
+// ---------- access code (checked on the server, same as the machine) ----------
+let token = store.get('rain-token') || '';
+const passValid = t => { const exp = Number(String(t).split('.')[0]); return exp && exp > Date.now(); };
+function openStudio(){ $('lock').hidden = true; $('studio').hidden = false; }
+async function unlock(code){
+  try{
+    const r = await fetch('/api/unlock', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ code }) });
+    const d = r.ok ? await r.json() : {};
+    if(d.token){ token = d.token; store.set('rain-token', token); openStudio(); say(''); return true; }
+  }catch(e){}
+  say('wrong code'); return false;
+}
+if(passValid(token)) openStudio();
+else{
+  const urlCode = new URLSearchParams(location.search).get('code');
+  if(urlCode) unlock(urlCode);
+}
+$('code').addEventListener('input', e => {
+  const v = e.target.value.replace(/\D/g, '');
+  e.target.value = v;
+  if(v.length === 4) unlock(v).then(ok => { if(!ok) e.target.value = ''; });
+});
+
+// ---------- helpers ----------
+function say(t){ $('status').textContent = t; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let busy = false;
+function setBusy(on){
+  busy = on;
+  for(const id of ['makeImage','approve','again','reset','useLofi']) $(id).disabled = on;
+}
+
+async function run(body, label){
+  const started = Date.now();
+  const tick = setInterval(() => say(`${label}… ${Math.round((Date.now()-started)/1000)} s`), 1000);
+  try{
+    const r = await fetch('/api/generate-scene', {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'x-im-token': token },
+      body: JSON.stringify(body)
+    });
+    const d = await r.json().catch(() => ({}));
+    if(r.status === 401){ token=''; store.del('rain-token'); $('lock').hidden=false; $('studio').hidden=true; throw new Error('access expired, enter the code again'); }
+    if(!d.id) throw new Error(d.error || 'could not start');
+    let p = {};
+    for(let i = 0; i < 140; i++){                      // up to ~7 minutes
+      await sleep(3000);
+      const q = await fetch('/api/prediction?id=' + encodeURIComponent(d.id), { headers:{ 'x-im-token': token } });
+      p = await q.json().catch(() => ({}));
+      if(p.status === 'succeeded' || p.status === 'failed' || p.status === 'canceled') break;
+    }
+    if(p.status !== 'succeeded' || !p.output) throw new Error(p.error || 'it did not finish');
+    return { url: p.output, secs: Math.round((Date.now()-started)/1000) };
+  }finally{
+    clearInterval(tick);
+  }
+}
+
+// ---------- step 1: the still ----------
+let stillUrl = '';
+const film = $('film');
+
+function showStill(url){
+  stillUrl = url;
+  film.pause(); film.hidden = true; $('clock').hidden = true;
+  $('still').src = url; $('still').hidden = false;
+  $('empty').hidden = true;
+  $('badge').textContent = 'STILL · waiting for your approval'; $('badge').hidden = false;
+  $('approve').hidden = false; $('again').hidden = false;
+  $('dlStill').href = url; $('dlStill').hidden = false;
+  $('mute').hidden = true; $('showStill').hidden = true;
+}
+
+async function makeImage(){
+  if(busy) return;
+  const prompt = $('room').value.trim();
+  if(prompt.length < 10){ say('write a longer room prompt'); return; }
+  setBusy(true);
+  try{
+    const { url, secs } = await run({ step:'image', prompt }, 'making the still');
+    showStill(url);
+    store.set('rain-still', JSON.stringify({ url, t: Date.now() }));
+    say(`still ready in ${secs} s. Approve it to animate, or change the room prompt and make another.`);
+  }catch(e){ say(e.message || 'something went wrong'); }
+  finally{ setBusy(false); }
+}
+$('makeImage').onclick = makeImage;
+$('again').onclick = makeImage;
+
+// ---------- or start from a finished image ----------
+function useOwnImage(url, label){
+  showStill(url);
+  const m = $('motion').value.trim();
+  if(!m || m === MOTION_PROMPT.trim()){ $('motion').value = OWN_MOTION; store.set('rain-motion', OWN_MOTION); }
+  say(`${label}. Check the motion prompt, then approve to animate.`);
+}
+$('useLofi').onclick = () => {
+  if(busy) return;
+  useOwnImage(new URL('rain-study.jpg', location.href).href, 'using the lofi room image');
+};
+$('upload').addEventListener('change', () => {
+  const f = $('upload').files && $('upload').files[0];
+  if(!f || busy) return;
+  const img = new Image();
+  img.onload = () => {
+    // shrink to at most 1920 px wide and send as a JPEG
+    const s = Math.min(1, 1920 / img.naturalWidth);
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(img.naturalWidth * s); cv.height = Math.round(img.naturalHeight * s);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    URL.revokeObjectURL(img.src);
+    useOwnImage(cv.toDataURL('image/jpeg', 0.9), 'your image is ready');
+  };
+  img.onerror = () => say('could not read that image');
+  img.src = URL.createObjectURL(f);
+  $('upload').value = '';
+});
+
+// bring back a still made in the last ~50 minutes (Replicate links expire)
+try{
+  const s = JSON.parse(store.get('rain-still') || 'null');
+  if(s && s.url && Date.now() - s.t < 50*60*1000){ showStill(s.url); say('your last still is back. Approve it, or make another.'); }
+}catch(e){}
+
+// ---------- step 2: animate the approved still ----------
+$('approve').onclick = async () => {
+  if(busy || !stillUrl) return;
+  const prompt = $('motion').value.trim();
+  if(prompt.length < 10){ say('write a longer motion prompt'); return; }
+  setBusy(true);
+  $('badge').textContent = 'APPROVED · animating';
+  try{
+    const { url, secs } = await run({ step:'film', prompt, image: stillUrl, sound: $('sound').checked }, 'animating, about 1 to 3 minutes');
+    showFilm(url);
+    say(`film ready in ${secs} s.`);
+  }catch(e){
+    $('badge').textContent = 'STILL · waiting for your approval';
+    say(e.message || 'something went wrong');
+  }finally{ setBusy(false); }
+};
+
+function showFilm(url){
+  $('still').hidden = true;
+  film.src = url; film.hidden = false;
+  film.muted = !$('sound').checked;
+  $('badge').textContent = 'FILM · 8 s'; $('clock').hidden = false;
+  $('approve').hidden = true;
+  $('mute').hidden = !$('sound').checked;
+  $('mute').textContent = film.muted ? 'sound on' : 'sound off';
+  $('showStill').hidden = false;
+  $('dlFilm').href = url; $('dlFilm').hidden = false;
+  film.play().catch(() => { film.muted = true; $('mute').textContent = 'sound on'; film.play().catch(()=>{}); });
+}
+film.addEventListener('timeupdate', () => { $('clock').textContent = film.currentTime.toFixed(1) + ' s'; });
+$('mute').onclick = () => { film.muted = !film.muted; $('mute').textContent = film.muted ? 'sound on' : 'sound off'; };
+$('showStill').onclick = () => { showStill(stillUrl); $('dlFilm').hidden = false; };
+
+// ---------- background rain ----------
+const c = $('rain'), g = c.getContext('2d');
+let W, H, drops = [];
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function size(){
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight; c.width = W*d; c.height = H*d; g.setTransform(d,0,0,d,0,0);
+  drops = Array.from({ length: Math.round(W*H/9000) }, () => ({ x: Math.random()*W, y: Math.random()*H, l: 8+Math.random()*18, v: 260+Math.random()*420, a: .06+Math.random()*.14 }));
+}
+addEventListener('resize', size); size();
+let last = 0;
+function rain(t){
+  const dt = Math.min((t-last)/1000 || 0, .05); last = t;
+  g.clearRect(0,0,W,H);
+  g.lineWidth = 1;
+  for(const d of drops){
+    if(!still){ d.y += d.v*dt; d.x -= d.v*dt*.08; if(d.y > H){ d.y = -d.l; d.x = Math.random()*W*1.1; } }
+    g.strokeStyle = `rgba(190,215,255,${d.a})`;
+    g.beginPath(); g.moveTo(d.x, d.y); g.lineTo(d.x - d.l*.08, d.y + d.l); g.stroke();
+  }
+  if(!still) requestAnimationFrame(rain);
+}
+requestAnimationFrame(rain);
+</script>
+</html>

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>anna_le: printing machine</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .hero-sub{
+    font-family:var(--mono); color:var(--sky); font-size:1.15rem;
+    margin:-4px 0 30px;
+  }
+  .statement{ max-width:70ch; font-size:1.1rem; }
+
+  .pm-layout{
+    display:grid;
+    grid-template-columns:minmax(0, 360px) minmax(0, 1fr);
+    gap:48px;
+    align-items:start;
+    margin-top:36px;
+  }
+  .reel video{
+    width:100%;
+    aspect-ratio:9/16;
+    display:block;
+    background:#000;
+    border:2px solid var(--green-dim);
+    box-shadow:6px 6px 0 rgba(0,0,0,.4);
+  }
+  .reel .caption, .how .caption{
+    font-family:var(--mono); color:var(--green-dim); font-size:1rem;
+    margin-top:10px;
+  }
+  .reel .caption{ text-align:center; }
+
+  .how h3{ margin:0 0 10px; }
+  .how ol{ margin:0 0 26px; padding-left:1.3em; max-width:52ch; line-height:1.55; }
+  .how li{ margin-bottom:6px; }
+  .how .btn{ display:inline-block; margin:4px 0 12px; }
+  .how .caption{ max-width:52ch; }
+
+  @media (max-width:800px){
+    .pm-layout{ grid-template-columns:1fr; }
+    .reel{ max-width:360px; margin:0 auto; }
+  }
+</style>
+</head>
+<body data-petals="6">
+
+<header class="nav">
+  <a class="logo" href="index.html">anna<span>_</span>le</a>
+</header>
+
+<main class="page">
+
+  <div class="eyebrow">
+    <h1>printing machine</h1>
+    <span class="path">~/anna/research/printing-machine</span>
+  </div>
+  <div class="hero-sub">blink → print · a crocheted body that prints the moments you cannot see</div>
+
+  <p class="statement">
+    <em>Printing Machine</em> is a live web piece. A crocheted 3D character copies the visitor's body
+    through the webcam, while a crocheted machine on her face waits for one thing: a blink.
+    A blink is the only moment our own eyes cannot see, and it is exactly when the machine acts.
+    Each blink prints a frame of the visitor's eyes, captured just before they closed, and keeping
+    the eyes shut keeps the machine printing. The strip spills down her body and piles on the floor,
+    a persona that grows one involuntary moment at a time.
+  </p>
+
+  <div class="pm-layout">
+
+    <div class="reel">
+      <video src="printing-machine-reel.mp4" poster="printing-machine-poster.jpg"
+             controls playsinline loop preload="metadata"></video>
+      <div class="caption">eye tracking above · the character printing below</div>
+    </div>
+
+    <div class="how">
+      <h3>try it</h3>
+      <ol>
+        <li>Open the machine on a computer with a webcam, in Chrome.</li>
+        <li>Press <strong>Start camera</strong> and allow camera access.</li>
+        <li>Step back so your whole body is in view. The character follows your arms, legs and head.</li>
+        <li>Blink to print. Close your eyes to keep printing.</li>
+      </ol>
+      <a class="btn" href="printing-machine-lab.html">enter the printing machine ✿</a>
+      <div class="caption">
+        Everything runs in your browser. Your camera image is never uploaded or stored.
+      </div>
+    </div>
+
+  </div>
+
+</main>
+
+<script src="main.js" defer></script>
+</body>
+</html>
