@@ -719,7 +719,13 @@
         method:'POST', headers:{ 'Content-Type':'application/json' },
         body: JSON.stringify({ code })
       });
-      if(res.ok){ const d = await res.json(); if(d.token){ accessToken = d.token; ok = true; } }
+      if(res.ok){ const d = await res.json();
+        // 0622 is the one-visitor gallery code: that version lives on its own page
+        if(d.mode === 'solo'){
+          const q = new URLSearchParams(location.search); q.set('code', String(code));
+          location.href = 'identity-machine-gallery.html?' + q.toString(); return;
+        }
+        if(d.token){ accessToken = d.token; ok = true; } }
     }catch(e){}
     {
       if(ok){ setTimeout(enterMachine, 200); }
