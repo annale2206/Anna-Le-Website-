@@ -127,34 +127,34 @@
 
   /* ---------- local copies: each film downloads once, replays from this computer ---------- */
   const FILM_CACHE = 'persona-films-v1';
-  // A film already saved on this computer plays from the saved copy. A new film
-  // plays straight from the internet at once (it streams, so a slow connection
-  // still shows it within seconds) and is saved in the background for replays.
-  const saving = new Set();
-  function saveLater(url){
-    if(saving.has(url) || !('caches' in window)) return;
-    saving.add(url);
-    // wait a minute first, so on a slow connection the saving doesn't slow down the first showing
-    setTimeout(async()=>{
+  // Every film plays from a copy saved on this computer, so it loops smoothly even
+  // on a slow connection (a Google film is about 10 MB for 8 seconds, more than a
+  // phone hotspot can stream live). Until a new film is saved, its tile shows the
+  // film's first picture; it starts moving as soon as the download is done.
+  const saving = new Map();               // url → promise of true (saved) / false
+  function saveNow(url){
+    if(!('caches' in window)) return Promise.resolve(false);
+    if(!saving.has(url)) saving.set(url, (async()=>{
       try{
         const c = await caches.open(FILM_CACHE);
-        if(await c.match(url)) return;
+        if(await c.match(url)) return true;
         const net = await fetch(url, { mode:'cors' });
-        if(net.ok) await c.put(url, net);
-      }catch(e){}
-      saving.delete(url);
-    }, 60000);
+        if(!net.ok) return false;
+        await c.put(url, net);
+        return true;
+      }catch(e){ return false; }
+      finally{ setTimeout(() => saving.delete(url), 1000); }
+    })());
+    return saving.get(url);
   }
-  async function localUrl(url){
+  async function savedUrl(url){
     try{
-      if(!('caches' in window)) return url;
-      const c = await caches.open(FILM_CACHE);
-      const r = await c.match(url);
-      if(r) return URL.createObjectURL(await r.blob());
-      saveLater(url);
-      return url;
-    }catch(e){ return url; }
+      if(!('caches' in window)) return null;
+      const r = await (await caches.open(FILM_CACHE)).match(url);
+      return r ? URL.createObjectURL(await r.blob()) : null;
+    }catch(e){ return null; }
   }
+  async function localUrl(url){ return (await savedUrl(url)) || url; }
 
   /* ---------- the films: one tile per person (a pair's two films get two tiles) ---------- */
   // entries: { key, t, urls:[...parts], words, state, person }
@@ -297,12 +297,30 @@
     caption(e);
     async function play(){
       if(stopped || !active) return;
-      const src = await localUrl(urls[part % urls.length]);
-      if(stopped || !active){ if(src.startsWith('blob:')) URL.revokeObjectURL(src); return; }
+      const url = urls[part % urls.length];
+      let src = await savedUrl(url);
+      if(stopped || !active){ if(src) URL.revokeObjectURL(src); return; }
+      if(!src){
+        // not on this computer yet: show its first picture while the whole film downloads
+        if(current !== url){
+          if(current && current.startsWith('blob:')) URL.revokeObjectURL(current);
+          current = url; vid.preload = 'metadata'; vid.src = url;
+          // once the first picture is in, keep it as a still and stop this preview download,
+          // so the whole connection goes to saving the film
+          vid.addEventListener('loadeddata', () => {
+            if(current !== url) return;
+            if(grab()){ el.classList.add('resting'); vid.removeAttribute('src'); vid.load(); }
+          }, { once:true });
+        }
+        const ok = await saveNow(url);
+        if(stopped || !active || current !== url) return;
+        src = ok ? await savedUrl(url) : null;
+        if(!src){ vid.preload = 'auto'; vid.play().catch(()=>{}); return; }   // could not save it: stream instead
+      }
       if(current && current.startsWith('blob:')) URL.revokeObjectURL(current);
       current = src;
       vid.loop = urls.length === 1;       // one part: loop it; several: play them in order
-      vid.src = src;
+      vid.preload = 'auto'; vid.src = src;
       vid.play().catch(()=>{});
     }
     vid.addEventListener('playing', () => { vid.classList.remove('wait'); el.classList.add('in'); el.classList.remove('resting'); });
