@@ -650,6 +650,13 @@
   const LANDSCAPE = true;
   if(LANDSCAPE) document.body.classList.add('landscape');
   const FILM_CAMERA = 'one continuous slow camera move, no cuts, no scene change';
+  // GALLERY, one visitor: the film takes at most about 3 minutes. Part 1 is always made
+  // (up to FIRST_PART_MAX_MIN); a further part only starts if it can be done within
+  // FILM_BUDGET_SECONDS of the film starting. Then the kiosk moves on to the next visitor.
+  const FILM_BUDGET_SECONDS = Number(params.get('budget')) || 180;
+  const PART_GUESS_SECONDS = 75;      // about how long Veo takes for one 8 s part
+  const FIRST_PART_MAX_MIN = 4;
+  let filmDeadline = 0;               // when the current visitor's film must be done (SOLO)
   const FILM_SHOW_SECONDS = 30;       // gallery, one visitor: how long the finished film plays before the kiosk resets
   const PORTRAIT_HOLD_SECONDS = 6;    // how long the finished portrait stays up before switching to the video screen          // how long the "signal interpreted as" screen stays up
   const BLINK_THRESHOLD_UV = 120;     // peak-to-peak on AF7/AF8 that counts as a blink
@@ -2553,7 +2560,9 @@
     const data = await res.json();
     if(data.video) return data.video;
     if(!data.id) throw new Error('server answered but sent no job id: ' + JSON.stringify(data).slice(0,300));
-    const pr = await waitForPrediction(data.id, sid, 12);
+    // gallery: part 1 may take up to 4 min; later parts only until the 3-minute budget is used up
+    const maxMin = !SOLO ? 12 : i === 0 ? FIRST_PART_MAX_MIN : Math.max(0.5, (filmDeadline - Date.now()) / 60000);
+    const pr = await waitForPrediction(data.id, sid, maxMin);
     return pr.cancelled ? null : pr.url;
   }
 
@@ -2570,9 +2579,14 @@
     let glitching = true, lastWhy = '';
     let startImage = portraitUrl;
     const parts = r.scenes.length;
+    if(SOLO) filmDeadline = Date.now() + FILM_BUDGET_SECONDS * 1000;
 
     for(let i=0; i<parts; i++){
       if(sid !== session) return;
+      // gallery: no new part if it can't be finished within the time budget: keep what is done
+      if(SOLO && i > 0 && Date.now() + PART_GUESS_SECONDS * 1000 > filmDeadline){
+        console.log('[film] time budget used: keeping ' + player.film.length + ' part(s)'); break;
+      }
       let url = null;
       if(k === 'b' && i === 0) await sleep(3000);
       const waiting = ()=> halfNote(half, `${who(k)}the AI service is busy, waiting to try again…`);
@@ -2580,7 +2594,7 @@
       catch(err){
         lastWhy = err.message; console.error('[generate-video ' + k + '] part ' + (i+1), err.message);
         // try once more without the visitor's words (the video model sometimes refuses a prompt)
-        if(sid === session && !/429|throttl|rate limit/i.test(lastWhy)){
+        if(sid === session && !/429|throttl|rate limit|gave up after/i.test(lastWhy)){
           try{ url = await patiently(()=> makePart(k, startImage, { ...r, intent:'' }, i, sid), sid, waiting); half.querySelectorAll('.film-error').forEach(el=>el.remove()); }
           catch(err2){ lastWhy = err2.message; console.error('[generate-video ' + k + '] retry', err2.message); }
         }
