@@ -19,6 +19,7 @@
 import Replicate from 'replicate';
 import { hasValidToken } from './_auth.js';
 import { chargePortrait } from './_coin.js';
+import { writeVerse } from './_vertex.js';
 import { cleanVisitorWords } from './_words.js';
 
 export const config = {
@@ -77,11 +78,15 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'locked: enter the access code first' });
   }
 
+  // GET ?verse=words → only the wait-screen words (to try the writing without making a portrait)
+  if (req.method === 'GET' && req.query && req.query.verse) {
+    return res.status(200).json({ verse: await writeVerse(cleanVisitorWords(String(req.query.verse))).catch(e => ({ error: e.message })) });
+  }
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Use POST' });
   }
 
-  const { image, prompt, visitor, aspect } = req.body;
+  const { image, prompt, visitor, aspect, verse } = req.body;   // verse: true → also write the wait-screen words (gallery kiosk)
   const aspectRatio = ALLOWED_ASPECTS.includes(aspect) ? aspect : ASPECT_RATIO; // image: base64 selfie, prompt: style from the brain reading, visitor: their own words
 
   if (!image) {
@@ -108,9 +113,14 @@ export default async function handler(req, res) {
     };
 
     // start the job and return right away — the page polls /api/prediction
-    const prediction = await replicate.predictions.create({ model: MODEL, input });
+    // the portrait and the words for the wait are made at the same time
+    const words = verse ? cleanVisitorWords(visitor) : '';
+    const [prediction, written] = await Promise.all([
+      replicate.predictions.create({ model: MODEL, input }),
+      words ? writeVerse(words).catch(() => null) : Promise.resolve(null),
+    ]);
     await chargePortrait(prediction.id);        // NEW MEDIA COIN: charged as the portrait starts
-    return res.status(200).json({ id: prediction.id, status: prediction.status });
+    return res.status(200).json({ id: prediction.id, status: prediction.status, verse: written });
 
   } catch (err) {
     return res.status(500).json({ error: err.message });

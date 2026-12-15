@@ -2,9 +2,9 @@
 // toward Vercel's 12-function limit)
 //
 // NEW MEDIA COIN: the gallery's countdown of the money the machine spends.
-// Real money is counted in dollars here; the screens show it doubled
-// (COIN_RATE 2: the $300 Google credit shows as 600 coins, an 8-second film
-// that costs $0.80 shows as 1.60 coins).
+// Real money is counted in dollars here; the screens show it times four
+// (COIN_RATE 4: the $300 Google credit shows as 1200 coins, an 8-second film
+// that costs $0.80 shows as 3.20 coins).
 //
 // Each job is charged once, the moment it starts:
 //   portrait (Nano Banana 2 on Replicate)  COIN_IMAGE_PRICE      default $0.10
@@ -15,7 +15,7 @@
 // kept here, in Upstash Redis. Optional Vercel environment variables:
 //   COIN_START   dollars the count started from (default 299.60: the $300
 //                credit minus the 4-second test film)
-//   COIN_RATE    coins per dollar on the screens (default 2)
+//   COIN_RATE    coins per dollar on the screens (default 4)
 // If the count drifts from Google's billing page, change COIN_START.
 
 import { Redis } from '@upstash/redis';
@@ -28,7 +28,7 @@ const SPENT = 'im:coin:spent-cents';      // real money spent, in US cents
 const LAST = 'im:coin:last';
 const num = (v, d) => (Number.isFinite(Number(v)) && v !== undefined && v !== '' ? Number(v) : d);
 const START = () => num(process.env.COIN_START, 299.60);
-const RATE = () => num(process.env.COIN_RATE, 2);
+const RATE = () => num(process.env.COIN_RATE, 4);
 const SECOND = () => num(process.env.COIN_PRICE_PER_SECOND, 0.10);
 const IMAGE = () => num(process.env.COIN_IMAGE_PRICE, 0.10);
 

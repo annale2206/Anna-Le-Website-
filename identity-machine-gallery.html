@@ -375,6 +375,11 @@
   #wait-panel .line{ font-family:'VT323', monospace; font-size:clamp(30px, 3.6vw, 64px); line-height:1.1; color:#e8f0ee;
     text-shadow:0 2px 18px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.9); max-width:1100px; transition:opacity .6s ease, transform .6s ease; }
   #wait-panel .line.out{ opacity:0; transform:translateY(8px); }
+  #wait-panel .line .dict{ display:block; }
+  #wait-panel .line .dict b{ font-weight:400; color:#ffd23f; }
+  #wait-panel .line .dict em{ font-style:italic; font-family:'Space Mono', monospace; font-size:.42em; color:#c8d4d8; letter-spacing:.06em; }
+  #wait-panel .line .small{ display:block; font-size:.62em; line-height:1.25; margin-top:.35em; }
+  #wait-panel .line .poem{ display:block; font-size:.66em; line-height:1.35; font-style:normal; }
   #wait-panel .bar{ width:min(360px, 60vw); height:2px; background:rgba(232,240,238,.18); overflow:hidden; position:relative; }
   #wait-panel .bar i{ position:absolute; top:0; bottom:0; width:30%; background:#43e0c9; animation:wait-scan 1.8s ease-in-out infinite; }
   @keyframes wait-scan{ from{ left:-30%; } to{ left:100%; } }
@@ -2307,32 +2312,47 @@
   // Instead of failing, wait and try again a few times.
   const sleep = ms => new Promise(r=> setTimeout(r, ms));
 
-  // GALLERY, one visitor: while the portrait and film are made, show short lines
-  // about the visitor's own reading, one at a time, over their portrait.
+  // GALLERY, one visitor: while the portrait and film are made, show writing about
+  // the words the visitor typed (from api/generate-persona.js → _vertex.js writeVerse):
+  // their words, a dictionary-style definition, a short poem, a reading. One at a time.
   let waitStory = null;
   function makeWaitStory(r){
-    const v = VOCAB[r.dominant] || {};
-    const lines = [
-      r.intent ? `“${r.intent}”` : '',
-      `your mind leaned toward ${r.dominant}${v.state ? ' · ' + v.state : ''}`,
-      r.data ? `${r.data} compared with your own resting mind` : '',
-      v.energy ? `your film will move: ${v.energy}` : '',
-      v.light ? `its light: ${v.light}` : '',
-      r.secondary && VOCAB[r.secondary] ? `and underneath, a trace of ${r.secondary} · ${VOCAB[r.secondary].state}` : '',
-      'the machine is imagining who you are becoming',
-      'your film will join the collection on the gallery wall',
-    ].filter(Boolean);
+    const esc = x => String(x || '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+    const closing = [
+      { html:'the machine is imagining who you are becoming', ms:5500 },
+      { html:'your film will join the collection on the gallery wall', ms:5500 },
+    ];
+    let items = [];
+    const build = v => {
+      const said = r.intent ? [{ html:`“${esc(r.intent)}”`, ms:6000 }] : [];
+      if(!v){
+        items = r.intent ? [...said, { html:'<span class="small">the machine is reading your words…</span>', ms:4500 }, ...closing] : closing;
+        return;
+      }
+      items = [
+        ...said,
+        v.definition ? { html:`<span class="dict"><b>${esc(v.word)}</b> <em>${esc(v.pos)}</em></span><span class="small">${esc(v.definition)}</span>`, ms:10000 } : null,
+        v.poem && v.poem.length ? { html:`<span class="poem">${v.poem.map(esc).join('<br>')}</span>`, ms:14000 } : null,
+        v.reading ? { html:`<span class="small">${esc(v.reading)}</span>`, ms:8000 } : null,
+        ...closing,
+      ].filter(Boolean);
+    };
+    build(r.verse || null);
     const el = $('wait-panel'), line = el.querySelector('.line'), what = el.querySelector('.what');
-    let i = 0, iv = null, swap = null;
+    let i = 0, on = false, tm = null, swap = null;
     const next = ()=>{
+      const it = items[i++ % items.length];
       line.classList.add('out');
       clearTimeout(swap);
-      swap = setTimeout(()=>{ line.textContent = lines[i++ % lines.length]; line.classList.remove('out'); }, 600);
+      swap = setTimeout(()=>{ line.innerHTML = it.html; line.classList.remove('out'); }, 600);
+      tm = setTimeout(next, it.ms);
     };
     return {
-      show(label){ what.textContent = label || ''; if(iv) return; el.classList.add('show'); next(); iv = setInterval(next, 5500); },
-      hide(){ clearInterval(iv); iv = null; clearTimeout(swap); el.classList.remove('show'); },
+      show(label){ what.textContent = label || ''; if(on) return; on = true; el.classList.add('show'); next(); },
+      hide(){ on = false; clearTimeout(tm); clearTimeout(swap); el.classList.remove('show'); },
       stop(){ this.hide(); if(waitStory === this) waitStory = null; },
+      // the writing arrived: go on with the definition next (after their own words)
+      setVerse(v){ build(v); i = r.intent ? 1 : 0; if(on){ clearTimeout(tm); tm = setTimeout(next, 2500); } },
     };
   }
   function stopWaitStory(){ if(waitStory) waitStory.stop(); }
@@ -2362,11 +2382,14 @@
   async function requestPortrait(dataURL, prompt, words, r, sid){
     const res = await fetch('/api/generate-persona', {
       method:'POST', headers: authHeaders({ 'Content-Type':'application/json' }),
-      body: JSON.stringify({ image: dataURL, prompt, visitor: words, aspect: r.wide ? '16:9' : '3:4', eeg: { state:r.state, dominant:r.dominant, secondary:r.secondary } })
+      body: JSON.stringify({ image: dataURL, prompt, visitor: words, aspect: r.wide ? '16:9' : '3:4', verse: SOLO && !!words && !r.verse,
+                             eeg: { state:r.state, dominant:r.dominant, secondary:r.secondary } })
     });
     if(!res.ok) throw new Error(await describeFailure(res));
     window.dispatchEvent(new Event('coin-check'));   // NEW MEDIA COIN: this job was just charged, start ticking
     const data = await res.json();
+    // words for the wait: a definition, a poem and a reading of what the visitor typed
+    if(data.verse && !r.verse){ r.verse = data.verse; if(waitStory) waitStory.setVerse(data.verse); }
     if(data.image) return data.image;
     if(!data.id) throw new Error('server answered but sent no image: ' + JSON.stringify(data).slice(0,300));
     const pr = await waitForPrediction(data.id, sid, 5);

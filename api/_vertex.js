@@ -124,3 +124,66 @@ export async function checkFilm(id) {
   });
   return { status: 'succeeded', output: blob.url, error: null };
 }
+
+// ---- words for the wait (Dec 2026) -------------------------------------------
+// While a visitor's portrait and film are being made, the gallery kiosk shows
+// writing about the words they typed: a dictionary-style definition, a short
+// poem and one line on what the wish says. Written by Gemini on Google Cloud
+// (same key and credit as the films; a fraction of a cent each).
+// GOOGLE_TEXT_MODEL picks the model; otherwise the first of these that answers.
+const TEXT_MODELS = (process.env.GOOGLE_TEXT_MODEL || 'gemini-2.5-flash,gemini-3-flash-preview,gemini-2.5-flash-lite')
+  .split(',').map(s => s.trim()).filter(Boolean);
+let textModel = null;      // the one that worked last time
+
+export async function writeVerse(words, timeoutMs = 9000) {
+  if (!serviceAccount() || !words) return null;
+  const prompt =
+    'A visitor at an art installation about identity and AI typed who they want to become: "' + words + '".\n' +
+    'Write, in English, warm and dignified, never mocking, never repeating stereotypes about race, gender or looks ' +
+    '(if the words include such things, gently turn toward the person\'s hopes instead):\n' +
+    '1. "word": the key word or short phrase of their wish (1 to 3 words, lowercase).\n' +
+    '2. "pos": its part of speech, abbreviated like a dictionary (n., v., adj.).\n' +
+    '3. "definition": a poetic dictionary definition of that word as if it were defined by this visitor\'s wish (max 22 words).\n' +
+    '4. "poem": a short free-verse poem about becoming this, 4 lines, each line max 9 words, no title.\n' +
+    '5. "reading": one sentence (max 20 words) on what this wish says about the person, addressed as "you".\n' +
+    'Return only JSON with keys word, pos, definition, poem (array of 4 strings), reading.';
+  const body = {
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: { temperature: 0.9, maxOutputTokens: 400, responseMimeType: 'application/json',
+      thinkingConfig: { thinkingBudget: 0 } },
+  };
+  const deadline = Date.now() + timeoutMs;
+  const order = textModel ? [textModel, ...TEXT_MODELS.filter(m => m !== textModel)] : TEXT_MODELS;
+  for (const m of order) {
+    const left = deadline - Date.now();
+    if (left < 800) break;
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), left);
+      let r = await fetch(`https://aiplatform.googleapis.com/v1/projects/${serviceAccount().project_id}/locations/global/publishers/google/models/${m}:generateContent`, {
+        method: 'POST', signal: ctl.signal,
+        headers: { Authorization: 'Bearer ' + await accessToken(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (r.status === 400) {                      // an older model may not know thinkingConfig: try once without it
+        const b2 = JSON.parse(JSON.stringify(body)); delete b2.generationConfig.thinkingConfig;
+        r = await fetch(r.url, { method: 'POST', signal: ctl.signal,
+          headers: { Authorization: 'Bearer ' + await accessToken(), 'Content-Type': 'application/json' }, body: JSON.stringify(b2) });
+      }
+      clearTimeout(t);
+      if (!r.ok) { console.warn('[verse]', m, r.status); continue; }
+      const d = await r.json();
+      const text = (((d.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || '').join('') || '';
+      const v = JSON.parse(text.replace(/^```(?:json)?|```$/g, '').trim());
+      const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+      const out = {
+        word: clip(v.word, 40).toLowerCase(), pos: clip(v.pos, 8), definition: clip(v.definition, 200),
+        poem: (Array.isArray(v.poem) ? v.poem : String(v.poem || '').split('\n')).map(l => clip(l, 80)).filter(Boolean).slice(0, 6),
+        reading: clip(v.reading, 200),
+      };
+      if (!out.definition && !out.poem.length) continue;
+      textModel = m;
+      return out;
+    } catch (e) { console.warn('[verse]', m, e.message); }
+  }
+  return null;
+}

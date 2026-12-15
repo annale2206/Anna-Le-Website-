@@ -1,5 +1,5 @@
 // coin-counter.js: NEW MEDIA COIN, the corner countdown of the money the
-// machine spends (shown doubled: the $300 Google credit = 600 coins). Used by
+// machine spends (shown times four: the $300 Google credit = 1200 coins). Used by
 // identity-machine-gallery.html and collection.html. The count is kept on the
 // server (api/_coin.js): each portrait and film is charged as it starts, and
 // this corner ticks down to the new number one cent at a time, like a clock,
@@ -8,7 +8,7 @@
 //   mountCoin({ token: () => accessToken, corner: 'bottom-right' })
 //   window.dispatchEvent(new Event('coin-check'))   → ask for the count now
 
-const TICK_MS = 400;          // one cent every 0.4 s: a film (1.60) takes about a minute, like Veo
+const TICK_MS = 250;          // one cent every 0.25 s: a film (3.20) ticks for about 80 s, about as long as Veo takes
 
 export function mountCoin({ token, corner = 'bottom-right', every = 15000 } = {}) {
   const [v, h] = corner.split('-');
