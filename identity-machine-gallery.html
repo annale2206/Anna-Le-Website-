@@ -2291,7 +2291,6 @@
       if(!res.ok){ const why = await describeFailure(res); throw new Error(why); }
       const p = await res.json();
       if(p.status === 'succeeded'){
-        if(p.cost) window.dispatchEvent(new Event('coin-check'));   // a Google film just cost coins
         if(!p.output) throw new Error('replicate finished but returned no output');
         return { url: p.output };
       }
@@ -2366,6 +2365,7 @@
       body: JSON.stringify({ image: dataURL, prompt, visitor: words, aspect: r.wide ? '16:9' : '3:4', eeg: { state:r.state, dominant:r.dominant, secondary:r.secondary } })
     });
     if(!res.ok) throw new Error(await describeFailure(res));
+    window.dispatchEvent(new Event('coin-check'));   // NEW MEDIA COIN: this job was just charged, start ticking
     const data = await res.json();
     if(data.image) return data.image;
     if(!data.id) throw new Error('server answered but sent no image: ' + JSON.stringify(data).slice(0,300));
@@ -2492,6 +2492,7 @@
                              part: i, eeg: { state:r.state, dominant:sc.band, secondary:r.secondary } })
     });
     if(!res.ok) throw new Error(await describeFailure(res));
+    window.dispatchEvent(new Event('coin-check'));   // NEW MEDIA COIN: this job was just charged, start ticking
     const data = await res.json();
     if(data.video) return data.video;
     if(!data.id) throw new Error('server answered but sent no job id: ' + JSON.stringify(data).slice(0,300));

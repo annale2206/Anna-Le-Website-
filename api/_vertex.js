@@ -19,7 +19,6 @@
 //                  set), and it is saved to Vercel Blob so the page gets a URL.
 
 import crypto from 'crypto';
-import { noteFilm, chargeFilm } from './_coin.js';
 import { put } from '@vercel/blob';
 
 const MODEL = process.env.GOOGLE_VEO_MODEL || 'veo-3.1-fast-generate-001';
@@ -99,7 +98,6 @@ export async function startFilm({ image, prompt, seconds, aspectRatio, negativeP
     },
   });
   if (!d.name) throw new Error('Veo did not return an operation');
-  await noteFilm(d.name.split('/').pop(), seconds);   // for the NEW MEDIA COIN count
   return 'g~' + b64url(d.name);          // ids from Google start with g~
 }
 
@@ -124,6 +122,5 @@ export async function checkFilm(id) {
   const blob = await put(`identity-machine/veo/${opId}.mp4`, Buffer.from(v.bytesBase64Encoded, 'base64'), {
     access: 'public', contentType: v.mimeType || 'video/mp4', addRandomSuffix: false, allowOverwrite: true,
   });
-  const cost = await chargeFilm(opId);                // NEW MEDIA COIN: this film's cost, charged once
-  return { status: 'succeeded', output: blob.url, error: null, cost };
+  return { status: 'succeeded', output: blob.url, error: null };
 }

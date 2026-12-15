@@ -1,18 +1,22 @@
 // api/_coin.js  (helper, not its own route: files starting with _ don't count
 // toward Vercel's 12-function limit)
 //
-// NEW MEDIA COIN: the gallery's countdown of the Google Cloud credit.
-// 1 coin = 1 US dollar of the $300 Google credit. Every film Google makes is
-// charged once, by its length, the moment it is finished (films made on
-// Replicate as a backup don't touch the Google credit, so they cost no coins).
+// NEW MEDIA COIN: the gallery's countdown of the money the machine spends.
+// Real money is counted in dollars here; the screens show it doubled
+// (COIN_RATE 2: the $300 Google credit shows as 600 coins, an 8-second film
+// that costs $0.80 shows as 1.60 coins).
+//
+// Each job is charged once, the moment it starts:
+//   portrait (Nano Banana 2 on Replicate)  COIN_IMAGE_PRICE      default $0.10
+//   film (Veo 3.1 Fast, Google or Replicate) COIN_PRICE_PER_SECOND default $0.10 / second
+// The screens then tick down cent by cent while the visitor waits.
 //
 // Google has no live "credit left" number a website can read, so the count is
-// kept here, in Upstash Redis. Two optional Vercel environment variables:
-//   COIN_START             what the counter started from (default 299.60:
-//                          the $300 credit minus the 4-second test film)
-//   COIN_PRICE_PER_SECOND  what Google charges per second of film
-//                          (default 0.10: Veo 3.1 Fast, 720p, no sound)
-// If the count ever drifts from Google's billing page, change COIN_START.
+// kept here, in Upstash Redis. Optional Vercel environment variables:
+//   COIN_START   dollars the count started from (default 299.60: the $300
+//                credit minus the 4-second test film)
+//   COIN_RATE    coins per dollar on the screens (default 2)
+// If the count drifts from Google's billing page, change COIN_START.
 
 import { Redis } from '@upstash/redis';
 
@@ -20,35 +24,44 @@ const redis = (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN)
   ? new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN })
   : null;
 
-const SPENT = 'im:coin:spent-cents';
-const START = () => Number(process.env.COIN_START || 299.60);
-const PRICE = () => Number(process.env.COIN_PRICE_PER_SECOND || 0.10);
+const SPENT = 'im:coin:spent-cents';      // real money spent, in US cents
+const LAST = 'im:coin:last';
+const num = (v, d) => (Number.isFinite(Number(v)) && v !== undefined && v !== '' ? Number(v) : d);
+const START = () => num(process.env.COIN_START, 299.60);
+const RATE = () => num(process.env.COIN_RATE, 2);
+const SECOND = () => num(process.env.COIN_PRICE_PER_SECOND, 0.10);
+const IMAGE = () => num(process.env.COIN_IMAGE_PRICE, 0.10);
 
-// when a film is started: remember how long it will be
-export async function noteFilm(opId, seconds) {
-  if (!redis) return;
-  try { await redis.set('im:coin:sec:' + opId, Number(seconds) || 8, { ex: 60 * 60 * 24 * 3 }); } catch (e) {}
-}
-
-// when a film is finished: charge it once (polling twice never charges twice)
-export async function chargeFilm(opId) {
-  if (!redis) return null;
+// charge one job once (a retried call with the same key is never charged twice)
+async function charge(key, dollars, kind) {
+  if (!redis || !key) return null;
   try {
-    const first = await redis.set('im:coin:paid:' + opId, 1, { nx: true, ex: 60 * 60 * 24 * 120 });
+    const first = await redis.set('im:coin:job:' + key, 1, { nx: true, ex: 60 * 60 * 24 * 120 });
     if (!first) return null;
-    const seconds = Number(await redis.get('im:coin:sec:' + opId)) || 8;
-    const cents = Math.round(seconds * PRICE() * 100);
+    const cents = Math.round(dollars * 100);
     await redis.incrby(SPENT, cents);
+    await redis.set(LAST, JSON.stringify({ kind, coins: cents / 100 * RATE(), t: Date.now() }));
     return cents / 100;
   } catch (e) { return null; }
 }
+export const chargePortrait = id => charge('img:' + id, IMAGE(), 'portrait');
+export const chargeFilm = (id, seconds) => charge('vid:' + id, (Number(seconds) || 8) * SECOND(), 'film');
 
-// { left, start, spent, price, films } for the counter on the screens
+// { left, start, rate, filmCost, imageCost, last } in coins, for the counter on the screens
 export async function coinState() {
-  const start = START();
-  let spentCents = 0;
-  if (redis) { try { spentCents = Number(await redis.get(SPENT)) || 0; } catch (e) {} }
-  const spent = spentCents / 100;
-  return { left: Math.max(0, Math.round((start - spent) * 100) / 100), start, spent, price: PRICE(),
-           filmCost: Math.round(8 * PRICE() * 100) / 100 };
+  const rate = RATE();
+  let spentCents = 0, last = null;
+  if (redis) {
+    try { spentCents = Number(await redis.get(SPENT)) || 0; } catch (e) {}
+    try { const l = await redis.get(LAST); last = typeof l === 'string' ? JSON.parse(l) : l; } catch (e) {}
+  }
+  const r2 = x => Math.round(x * 100) / 100;
+  return {
+    left: Math.max(0, r2((START() - spentCents / 100) * rate)),
+    start: r2(300 * rate),
+    rate,
+    filmCost: r2(8 * SECOND() * rate),
+    imageCost: r2(IMAGE() * rate),
+    last,
+  };
 }

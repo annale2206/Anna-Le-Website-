@@ -18,6 +18,7 @@
 
 import Replicate from 'replicate';
 import { hasValidToken } from './_auth.js';
+import { chargePortrait } from './_coin.js';
 import { cleanVisitorWords } from './_words.js';
 
 export const config = {
@@ -108,6 +109,7 @@ export default async function handler(req, res) {
 
     // start the job and return right away — the page polls /api/prediction
     const prediction = await replicate.predictions.create({ model: MODEL, input });
+    await chargePortrait(prediction.id);        // NEW MEDIA COIN: charged as the portrait starts
     return res.status(200).json({ id: prediction.id, status: prediction.status });
 
   } catch (err) {

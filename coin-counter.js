@@ -1,11 +1,14 @@
-// coin-counter.js: NEW MEDIA COIN, the corner countdown of the $300 Google
-// Cloud credit (1 coin = 1 dollar). Used by identity-machine-gallery.html and
-// collection.html. The count itself is kept on the server (api/_coin.js):
-// every film Google finishes takes its cost off, and this corner rolls down to
-// the new number and shows what that film cost.
+// coin-counter.js: NEW MEDIA COIN, the corner countdown of the money the
+// machine spends (shown doubled: the $300 Google credit = 600 coins). Used by
+// identity-machine-gallery.html and collection.html. The count is kept on the
+// server (api/_coin.js): each portrait and film is charged as it starts, and
+// this corner ticks down to the new number one cent at a time, like a clock,
+// while the visitor waits.
 //
 //   mountCoin({ token: () => accessToken, corner: 'bottom-right' })
 //   window.dispatchEvent(new Event('coin-check'))   → ask for the count now
+
+const TICK_MS = 400;          // one cent every 0.4 s: a film (1.60) takes about a minute, like Veo
 
 export function mountCoin({ token, corner = 'bottom-right', every = 15000 } = {}) {
   const [v, h] = corner.split('-');
@@ -17,40 +20,45 @@ export function mountCoin({ token, corner = 'bottom-right', every = 15000 } = {}
   #nm-coin.on{ opacity:1; }
   #nm-coin .lbl{ font-size:clamp(10px, .8vw, 14px); letter-spacing:.22em; text-transform:uppercase; }
   #nm-coin .num{ display:flex; align-items:baseline; gap:.35em; justify-content:${h === 'right' ? 'flex-end' : 'flex-start'};
-    font-family:'VT323', monospace; font-size:clamp(34px, 3.6vw, 66px); line-height:1; color:#e8f0ee; }
-  #nm-coin .num i{ font-style:normal; color:#ffd23f; font-size:.62em; }
+    font-family:'VT323', monospace; font-size:clamp(34px, 3.6vw, 66px); line-height:1; color:#e8f0ee;
+    font-variant-numeric:tabular-nums; }
+  #nm-coin .num i{ font-style:normal; color:#ffd23f; font-size:.62em; display:inline-block; }
+  #nm-coin .num span{ transition:color .6s ease; }
+  #nm-coin.spending .num span{ color:#ffd23f; }
+  #nm-coin.spending .num i{ animation:nmspin 1.6s linear infinite; }
+  @keyframes nmspin{ to{ transform:rotateY(360deg); } }
   #nm-coin .sub{ font-size:clamp(9px, .7vw, 12px); letter-spacing:.14em; text-transform:uppercase; opacity:.8; }
-  #nm-coin .hit{ font-family:'VT323', monospace; font-size:clamp(20px, 1.9vw, 34px); color:#ff6b6b; height:1.1em;
-    opacity:0; transform:translateY(0); transition:opacity .4s ease, transform 2.4s ease; }
-  #nm-coin .hit.show{ opacity:1; transform:translateY(${v === 'top' ? '.5em' : '-.5em'}); }
-  #nm-coin.spending .num span{ color:#ffd23f; }`;
+  #nm-coin .hit{ font-family:'VT323', monospace; font-size:clamp(18px, 1.7vw, 30px); color:#ff6b6b; height:1.15em;
+    opacity:0; transition:opacity .6s ease; }
+  #nm-coin.spending .hit{ opacity:1; }`;
   document.head.appendChild(css);
 
   const el = document.createElement('div');
   el.id = 'nm-coin';
-  el.innerHTML = `${v === 'bottom' ? '<div class="hit"></div>' : ''}<div class="lbl">new media coin</div>
-    <div class="num"><i>◎</i><span>---.--</span></div><div class="sub">left of 300 · each film costs coins</div>
-    ${v === 'top' ? '<div class="hit"></div>' : ''}`;
+  const hitHtml = '<div class="hit"></div>';
+  el.innerHTML = `${v === 'bottom' ? hitHtml : ''}<div class="lbl">new media coin</div>
+    <div class="num"><i>◎</i><span>---.--</span></div><div class="sub"></div>
+    ${v === 'top' ? hitHtml : ''}`;
   document.body.appendChild(el);
   const num = el.querySelector('.num span'), hit = el.querySelector('.hit'), sub = el.querySelector('.sub');
 
-  let shown = null, busy = false;
-  const fmt = x => x.toFixed(2);
+  let shown = null, target = null, busy = false, spendLabel = '';
+  const fmt = cents => (cents / 100).toFixed(2);
 
-  function rollTo(target) {
-    const from = shown, t0 = performance.now(), dur = 2600;
-    el.classList.add('spending');
-    hit.textContent = '−' + fmt(from - target) + ' · last film';
-    hit.classList.remove('show'); void hit.offsetWidth; hit.classList.add('show');
-    const step = now => {
-      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
-      num.textContent = fmt(from + (target - from) * e);
-      if (k < 1) requestAnimationFrame(step);
-      else { el.classList.remove('spending'); setTimeout(() => hit.classList.remove('show'), 5000); }
-    };
-    requestAnimationFrame(step);
-    shown = target;
-  }
+  // the clock: one cent at a time toward the server's number
+  setInterval(() => {
+    if (shown === null || target === null) return;
+    if (shown > target) {
+      const behind = shown - target;
+      shown -= behind > 600 ? Math.ceil(behind / 150) : 1;   // far behind (many visitors at once): catch up faster
+      if (shown < target) shown = target;
+      num.textContent = fmt(shown);
+      el.classList.add('spending');
+      hit.textContent = '−' + fmt(behind) + (spendLabel ? ' · ' + spendLabel : '');
+    } else if (el.classList.contains('spending')) {
+      el.classList.remove('spending');
+    }
+  }, TICK_MS);
 
   async function check() {
     const t = token && token();
@@ -61,10 +69,11 @@ export function mountCoin({ token, corner = 'bottom-right', every = 15000 } = {}
       if (r.ok) {
         const c = (await r.json()).coin;
         if (c && Number.isFinite(c.left)) {
-          sub.textContent = `left of 300 · one film ≈ ${fmt(c.filmCost)} coins`;
-          if (shown === null) { shown = c.left; num.textContent = fmt(c.left); }
-          else if (c.left < shown - 0.004) rollTo(c.left);
-          else if (c.left > shown + 0.004) { shown = c.left; num.textContent = fmt(c.left); }
+          const cents = Math.round(c.left * 100);
+          sub.textContent = `of ${Math.round(c.start)} · portrait ${c.imageCost.toFixed(2)} · film ${c.filmCost.toFixed(2)}`;
+          if (c.last && c.last.kind) spendLabel = c.last.kind === 'film' ? 'making a film' : 'making a portrait';
+          if (shown === null || cents > shown) { shown = cents; num.textContent = fmt(cents); }
+          target = cents;
           el.classList.add('on');
         }
       }

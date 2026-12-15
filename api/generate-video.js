@@ -38,6 +38,7 @@ import Replicate from 'replicate';
 import { hasValidToken } from './_auth.js';
 import { cleanVisitorWords } from './_words.js';
 import { useGoogle, startFilm } from './_vertex.js';
+import { chargeFilm } from './_coin.js';
 
 // ASYNC UPDATE (Oct 2026): this route no longer waits for the video (Vercel
 // was timing out). It starts the job and returns { id } right away; the page
@@ -126,6 +127,7 @@ export default async function handler(req, res) {
     try {
       const id = await startFilm({ image, prompt: finalPrompt, seconds, aspectRatio,
         negativePrompt: 'distorted face, warped features, extra limbs, text, watermark' });
+      await chargeFilm(id, seconds);        // NEW MEDIA COIN: charged as the film starts
       return res.status(200).json({ id, status: 'starting', provider: 'google' });
     } catch (err) {
       console.warn('[generate-video] Google Veo refused, using Replicate instead:', err.message);
@@ -170,6 +172,7 @@ export default async function handler(req, res) {
         ...input, generate_audio: GENERATE_AUDIO,
         negative_prompt: 'distorted face, warped features, extra limbs, text, watermark' } });
     }
+    await chargeFilm(prediction.id, seconds);   // NEW MEDIA COIN: a Replicate film costs the same per second
     return res.status(200).json({ id: prediction.id, status: prediction.status });
 
   } catch (err) {
