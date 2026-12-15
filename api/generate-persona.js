@@ -63,6 +63,11 @@ function buildPrompt(style, visitor, look) {
       'as a real photograph, not a costume or illustration. ' +
       keepIdentity + extra +
       'Light and color from their brain reading: ' + style + '. ' +
+      (look === 'future'
+        // GALLERY: catch them in the middle of the activity, holding its tools, so the film continues it
+        ? 'Show them in the middle of doing what these words describe, holding the tools or objects that belong to it ' +
+          '(for example a crochet artist holding a hook and yarn with a piece in progress), in the place where it happens. '
+        : '') +
       'Frame from the waist up or wider so their body and pose are visible and ready to move, ' +
       'sharp focus on the face, true-to-life colors. No text, no watermark.'
     );
