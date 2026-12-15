@@ -27,7 +27,7 @@
 
 import { put } from '@vercel/blob';
 import { Redis } from '@upstash/redis';
-import { hasValidToken } from './_auth.js';
+import { hasValidToken, accessCode, soloCode, sameCode } from './_auth.js';
 import { coinState } from './_coin.js';
 import { cleanVisitorWords } from './_words.js';
 
@@ -87,6 +87,19 @@ export default async function handler(req, res) {
     catch (err) { return res.status(200).json({ films: [], error: err.message }); }
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use GET or POST' });
+
+  // START THE WALL AGAIN: { kind: 'restart-collection', code: <both access codes, one after the other> }
+  // The list is moved to im:collection:old-<time> (nothing is deleted: the films stay in
+  // Blob and the old list can be put back), so the collection screens start empty.
+  if ((req.body || {}).kind === 'restart-collection') {
+    if (!sameCode(String(req.body.code || ''), soloCode() + accessCode())) return res.status(403).json({ error: 'wrong code' });
+    if (!redis) return res.status(200).json({ ok: false, error: 'Upstash Redis is not connected' });
+    const n = await redis.llen(COLLECTION);
+    if (!n) return res.status(200).json({ ok: true, moved: 0 });
+    const backup = COLLECTION + ':old-' + new Date().toISOString().replace(/[:.]/g, '-');
+    await redis.rename(COLLECTION, backup);
+    return res.status(200).json({ ok: true, moved: n, backup });
+  }
   if (!process.env.BLOB_READ_WRITE_TOKEN) {
     return res.status(200).json({ ok: false, error: 'Blob storage is not connected yet (see setup notes in api/archive.js)' });
   }
