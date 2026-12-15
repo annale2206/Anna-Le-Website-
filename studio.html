@@ -26,6 +26,8 @@
   #clips{ display:flex; gap:10px; flex-wrap:wrap; margin-top:18px; }
   #clips figure{ margin:0; width:180px; } #clips video, #preview{ width:180px; aspect-ratio:9/16; object-fit:cover; background:#000; }
   #clips figcaption{ font-size:11px; word-break:break-all; }
+  select{ width:100%; background:#11161a; color:#e8f0ee; border:1px solid #2a3439; padding:10px; font:inherit; }
+  #frames{ display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; } #frames img{ width:120px; aspect-ratio:9/16; object-fit:cover; }
 </style>
 </head>
 <body>
@@ -42,8 +44,15 @@
   <textarea id="prompt"></textarea>
   <label>added to clips 2, 3, 4 …</label>
   <textarea id="cont" style="min-height:60px"></textarea>
+  <label>how clips 2, 3, 4 … start</label>
+  <select id="chain">
+    <option value="clean">last frame, cleaned by AI first (smooth and sharp, about $0.10 more per clip)</option>
+    <option value="fresh">the original image every time (sharpest, each clip restarts)</option>
+    <option value="raw">raw last frame (old way: quality drops each clip)</option>
+  </select>
   <label>avoid (negative prompt)</label>
   <textarea id="neg" style="min-height:60px"></textarea>
+  <div id="frames"></div>
   <button id="go">make the film</button> <button id="dl" disabled>download all clips</button>
   <div id="log"></div>
   <div id="clips"></div>
@@ -56,7 +65,11 @@ const q = new URLSearchParams(location.search);
 
 $('prompt').value = q.get('prompt') || '';
 $('cont').value = q.get('cont') || '';
-$('neg').value = q.get('neg') || '';
+$('neg').value = q.get('neg') || 'over-sharpened, oversaturated, high contrast, plastic skin, waxy skin, smeared faces, compression artifacts, noise, blurry, distorted text';
+if (['clean', 'fresh', 'raw'].includes(q.get('chain'))) $('chain').value = q.get('chain');
+// every clip after the first gets this, so Veo keeps the look instead of adding its own processing
+const KEEP_QUALITY = ' Keep the exact natural photographic image quality of this starting frame: soft studio light, ' +
+  'true colours, fine texture, no added sharpening or contrast.';
 
 let startImage = null, clips = [];
 // ?img=/studio-src/... → start from an image already on this site (same address, so no file picking)
@@ -107,6 +120,18 @@ async function makeClip(image, prompt) {
   const r = await fetch('/api/generate-video', { method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-im-token': token },
     body: JSON.stringify({ studio: true, code: $('code').value.trim(), image, prompt, negative: $('neg').value, duration: 8, aspect: '9:16' }) });
+  return poll(r);
+}
+
+// the AI clean-up of a last frame, using the original image as the quality reference
+async function cleanFrame(frame) {
+  const r = await fetch('/api/generate-video', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-im-token': token },
+    body: JSON.stringify({ studio: true, clean: true, code: $('code').value.trim(), frame, reference: startImage, aspect: '9:16' }) });
+  return poll(r);
+}
+
+async function poll(r) {
   const d = await r.json();
   if (!r.ok || !d.id) throw new Error(d.error || ('start failed ' + r.status));
   const t0 = Date.now();
@@ -122,19 +147,32 @@ async function makeClip(image, prompt) {
 $('go').onclick = async () => {
   if (!startImage) { say('pick the starting image first'); return; }
   const n = Math.max(1, Math.min(16, Number($('parts').value) || 4));
-  $('go').disabled = true; clips = []; showClips();
+  const chain = $('chain').value;
+  $('go').disabled = true; clips = []; showClips(); $('frames').innerHTML = '';
   try {
     await unlock();
     let image = startImage;
     for (let i = 0; i < n; i++) {
-      const prompt = $('prompt').value + (i > 0 && $('cont').value ? ' ' + $('cont').value : '');
+      const prompt = $('prompt').value + (i > 0 && $('cont').value ? ' ' + $('cont').value : '') + (i > 0 ? KEEP_QUALITY : '');
       say(`clip ${i + 1} of ${n}: asking Veo 3.1 … (about 1 to 3 minutes)`);
       let url;
       try { url = await makeClip(image, prompt); }
       catch (e) { say(`clip ${i + 1} failed (${e.message}), trying once more`); url = await makeClip(image, prompt); }
       clips.push(url); localStorage.setItem('studio-clips', JSON.stringify(clips)); showClips();
       say(`clip ${i + 1} done`);
-      if (i < n - 1) image = await lastFrame(url);
+      if (i < n - 1) {
+        if (chain === 'fresh') { image = startImage; continue; }
+        image = await lastFrame(url);
+        if (chain === 'clean') {
+          say(`cleaning the last frame of clip ${i + 1} … (about 20 to 60 seconds)`);
+          try {
+            image = await cleanFrame(image);
+            const im = document.createElement('img'); im.src = image; im.title = `start of clip ${i + 2} (cleaned)`;
+            $('frames').appendChild(im);
+            say(`clip ${i + 2} will start from the cleaned frame`);
+          } catch (e) { say(`clean-up failed (${e.message}), using the raw last frame`); }
+        }
+      }
     }
     say('all clips done · ' + n * 8 + ' seconds');
   } catch (e) { say('stopped: ' + e.message); }

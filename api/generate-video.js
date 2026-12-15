@@ -38,7 +38,7 @@ import Replicate from 'replicate';
 import { hasValidToken } from './_auth.js';
 import { cleanVisitorWords } from './_words.js';
 import { useGoogle, startFilm } from './_vertex.js';
-import { chargeFilm, canSpend, chargeStudio, canSpendDollars } from './_coin.js';
+import { chargeFilm, canSpend, chargeStudio, canSpendDollars, chargePortrait } from './_coin.js';
 import { accessCode, soloCode, sameCode } from './_auth.js';
 
 // ASYNC UPDATE (Oct 2026): this route no longer waits for the video (Vercel
@@ -75,6 +75,16 @@ const ALLOWED_DURATIONS = [4, 6, 8];
 const RESOLUTION = '720p';
 const GENERATE_AUDIO = false;
 
+// studio clean-up: image 1 = last frame of a clip, image 2 = the original starting image
+const CLEAN_PROMPT =
+  'Image 1 is a still frame taken from an AI video. Image 2 is the original high-quality photo it came from. ' +
+  'Restore image 1 to the clean, natural, photographic quality of image 2: remove over-sharpening, halos, ' +
+  'crunchy edges, compression blocks, smearing, noise, plastic or waxy skin and boosted contrast. Bring back ' +
+  'fine natural detail (skin, hair, yarn and crochet texture, printed photos, small text) the way it looks in image 2, ' +
+  'with the same soft studio light, colours and white balance as image 2. ' +
+  'Do NOT change anything else: keep the exact pose, body position, framing, crop, camera angle, ' +
+  'every object exactly where it is in image 1 and what is on it. Only the image quality changes.';
+
 export default async function handler(req, res) {
   // only visitors who entered the access code on the page get a valid pass
   if (!hasValidToken(req)) {
@@ -90,6 +100,29 @@ export default async function handler(req, res) {
   if (req.body && req.body.studio) {
     const b = req.body;
     if (!sameCode(String(b.code || ''), soloCode() + accessCode())) return res.status(403).json({ error: 'wrong code' });
+
+    // CLEAN (Dec 2026): before the next clip starts from the last frame of the one before,
+    // an image AI repairs that frame against the original starting image, so the quality
+    // doesn't drop clip after clip. Same pose and framing, only the image quality changes.
+    // The page polls /api/prediction?id=... like a portrait; output = the cleaned frame URL.
+    if (b.clean) {
+      if (!process.env.REPLICATE_API_TOKEN) return res.status(500).json({ error: 'REPLICATE_API_TOKEN is not set' });
+      if (!b.frame || !b.reference) return res.status(400).json({ error: 'frame and reference needed' });
+      if (!(await canSpendDollars(0.15))) return res.status(402).json({ error: 'budget used up', stopped: true });
+      try {
+        const replicate = new Replicate();
+        const prediction = await replicate.predictions.create({ model: 'google/nano-banana-2', input: {
+          prompt: CLEAN_PROMPT,
+          image_input: [b.frame, b.reference],
+          resolution: '2K',
+          aspect_ratio: b.aspect === '16:9' ? '16:9' : '9:16',
+          output_format: 'jpg'
+        } });
+        await chargePortrait(prediction.id);
+        return res.status(200).json({ id: prediction.id, status: prediction.status });
+      } catch (err) { return res.status(500).json({ error: err.message }); }
+    }
+
     if (!useGoogle()) return res.status(500).json({ error: 'Google is not set up' });
     const secs = [4, 6, 8].includes(Number(b.duration)) ? Number(b.duration) : 8;
     if (!(await canSpendDollars(secs * 0.20))) return res.status(402).json({ error: 'budget used up', stopped: true });
