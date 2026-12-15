@@ -44,7 +44,7 @@
     font-size: 15px;
     line-height: 1.45;
     display: grid;
-    grid-template-columns: 330px 1fr;
+    grid-template-columns: 1fr;
   }
   aside {
     padding: 28px 24px 32px;
@@ -129,6 +129,22 @@
   .sub { font-weight: 600; font-size: .95rem; margin: 18px 0 0; }
   #bones { font-size: .82rem; color: var(--muted); margin-top: 10px; }
   [hidden] { display: none !important; }
+  /* simple website version */
+  #intro {
+    position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
+    background: rgba(12, 30, 22, .72); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    color: #fff; text-align: center; padding: 24px;
+  }
+  #intro h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); margin: 0 0 12px; }
+  #intro p { max-width: 34ch; margin: 0 auto 22px; color: rgba(255,255,255,.85); font-size: 1.05rem; }
+  #intro button { font-size: 1.1rem; padding: 12px 26px; }
+  #intro .err { color: #FFB3C4; margin-top: 16px; max-width: 40ch; font-size: .95rem; }
+  #intro.hide { display: none; }
+  #back { position: fixed; left: 18px; top: 16px; z-index: 15; color: #fff; font-size: .95rem; text-decoration: none;
+    background: rgba(0,0,0,.35); padding: 6px 14px; border-radius: 999px; }
+  #back:hover { background: rgba(0,0,0,.55); }
+  #stageHint { display: none !important; }
+  .zoomBar { display: none !important; }
 
   /* the stage: a self-healing cutting mat */
   #stage {
@@ -208,12 +224,11 @@
 </script>
 </head>
 <body>
-<aside>
-  <p class="hint" style="margin:0 0 8px"><a href="printing-machine.html">← back to the project</a> · <a href="index.html">anna_le</a></p>
-  <h1>Printing machine</h1>
-  <p class="hint" style="margin:-4px 0 10px">by Anna Le · blink to print, close your eyes to keep printing</p>
+<aside hidden>
+  <h1>Puppet lab</h1>
+  <p class="hint" style="margin:-4px 0 10px">version 35 · real green grass</p>
   <p id="envWarn" class="hint" hidden style="color:#fff;background:#C2334D;padding:10px 12px;border-radius:10px;margin:0 0 14px"></p>
-  <p class="lede">A crocheted character copies your body through the webcam. The machine on her face prints every time you blink.</p>
+  <p class="lede">Turn a drawing of your character into a puppet, then move it with your own body through the webcam.</p>
 
   <section>
     <h2><span class="n">1</span>Camera</h2>
@@ -269,7 +284,6 @@
         <button id="btnCopy">Copy this character to the other side</button>
       </div>
       <p class="hint">Everything below goes to the selected character.</p>
-      <div hidden>
       <p class="sub">Make one from an image</p>
       <p class="hint">Turns your image into a textured, rigged 3D character with fal.ai (Meshy). About $1.40 each and a few minutes of waiting. Get a key at <a href="https://fal.ai/dashboard/keys" target="_blank" rel="noopener">fal.ai/dashboard/keys</a>.</p>
       <label class="text">fal.ai API key<input id="falKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"></label>
@@ -292,8 +306,7 @@
         <button id="btnLast" hidden>Load my last character</button>
       </div>
       <p class="hint"><a id="dlLink" hidden download="character.glb">Download the .glb</a></p>
-      </div>
-      <p class="sub">Use your own rigged character</p>
+      <p class="sub">Or upload your own</p>
       <div class="row" style="margin-top:10px">
         <label class="file">Upload rigged model<input id="modelInput" type="file" accept=".glb,.gltf,.fbx,.vrm"></label>
         <button id="btnDemo">Load demo mannequin</button>
@@ -323,7 +336,7 @@
         <option value="heavy">Most accurate, needs a strong computer</option>
       </select>
     </label>
-    <label class="check"><input id="fingers" type="checkbox" checked> Track hands and fingers</label>
+    <label class="check"><input id="fingers" type="checkbox"> Track hands and fingers</label>
     <label class="check"><input id="follow" type="checkbox" checked> Puppet follows where I stand</label>
     <label class="check"><input id="showPreview" type="checkbox" checked> Show camera preview</label>
     <label class="text">Camera framing
@@ -346,10 +359,10 @@
     <h2><span class="n">4</span>Camera look</h2>
     <label class="text">On my camera
       <select id="coverMode">
-        <option value="beauty" selected>Beauty filter</option>
+        <option value="beauty">Beauty filter</option>
         <option value="face">Character head over my face</option>
         <option value="body">Character costume over my body</option>
-        <option value="off">Nothing</option>
+        <option value="off" selected>Nothing</option>
       </select>
     </label>
     <label class="range"><span>Beauty strength <output id="beautyOut">0.60</output></span>
@@ -365,7 +378,7 @@
 
   <section>
     <h2><span class="n">5</span>Blink printer</h2>
-    <label class="check"><input id="wearEyes" type="checkbox" checked> She wears my eyes</label>
+    <label class="check"><input id="wearEyes" type="checkbox"> She wears my eyes</label>
     <label class="range"><span>Eyes up / down <output id="eyeUpOut">0.15</output></span>
       <input id="eyeUp" type="range" min="-1" max="1.5" step="0.05" value="0.15"></label>
     <label class="range"><span>Eyes size <output id="eyeSizeOut">1.00</output></span>
@@ -387,14 +400,14 @@
       <input id="prDepth" type="range" min="0.5" max="1.8" step="0.05" value="1"></label>
     <label class="text">Each frame shows
       <select id="frameMode">
-        <option value="grass" selected>Real green grass</option>
+        <option value="grass">Real green grass</option>
         <option value="knitPattern">Knitted canvas: my pattern</option>
         <option value="knitEyes">Knitted canvas: my eyes knitted in</option>
         <option value="ledEyes">LED screen: my eyes</option>
         <option value="ledText">LED screen: the poem</option>
         <option value="poem">The poem stitched on white fabric</option>
         <option value="both">My eyes with the poem stitched on top</option>
-        <option value="eyes">My eyes only, on film</option>
+        <option value="eyes" selected>My eyes only, on film</option>
       </select>
     </label>
     <div class="row" style="margin-top:10px">
@@ -439,6 +452,15 @@ than I am</textarea>
   <div id="status" role="status" aria-live="polite">Sample puppet loaded. Press Start camera to bring it to life.</div>
 </aside>
 
+<a id="back" href="printing-machine.html">← printing machine</a>
+<div id="intro">
+  <div>
+    <h1>Printing machine</h1>
+    <p>Blink, and she prints your eyes. Keep your eyes closed, and she keeps printing.</p>
+    <button class="primary" id="btnStart">Start camera</button>
+    <div class="err" id="introErr" hidden></div>
+  </div>
+</div>
 <main id="stage">
   <div id="view">
     <canvas id="overlay"></canvas>
@@ -460,6 +482,8 @@ than I am</textarea>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const newGLTFLoader = () => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -603,8 +627,9 @@ async function startCamera() {
     const mod = await import(V);
     PL = mod.PoseLandmarker;
     fileset = await mod.FilesetResolver.forVisionTasks(V + '/wasm');
-    landmarker = await makeLandmarker($('#tracker').value);
-    try {
+    // simple version: the body stays still, only the eyes are tracked
+    landmarker = { detectForVideo: () => ({ landmarks: [], worldLandmarks: [] }), close() {} };
+    if (false) try {
       const hopts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: d },
         runningMode: 'VIDEO', numHands: 4, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 });
       try { handLm = await mod.HandLandmarker.createFromOptions(fileset, hopts('GPU')); }
@@ -2041,7 +2066,7 @@ $('#modelInput').addEventListener('change', async e => {
     if (ext !== 'fbx') { idb.put('char' + slot, buf).catch(() => {}); idb.put('charLast', buf).catch(() => {}); $('#btnLast').hidden = false; }
     if (ext === 'fbx') setModel(new FBXLoader().parse(buf, ''), f.name, slot);
     else {
-      const gltf = await new Promise((res, rej) => new GLTFLoader().parse(buf, '', res, rej));
+      const gltf = await new Promise((res, rej) => newGLTFLoader().parse(buf, '', res, rej));
       setModel(gltf.scene, f.name, slot);
     }
   } catch (err) {
@@ -2053,7 +2078,7 @@ $('#modelInput').addEventListener('change', async e => {
 $('#btnDemo').addEventListener('click', () => {
   setStatus('Downloading the demo mannequin…');
   const slot = activeSlot;
-  new GLTFLoader().load('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/models/gltf/Xbot.glb',
+  newGLTFLoader().load('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/models/gltf/Xbot.glb',
     g => setModel(g.scene, 'Demo mannequin', slot),
     undefined,
     () => setStatus('The demo mannequin didn’t download. Check your connection, or upload your own rigged model.'));
@@ -2169,7 +2194,7 @@ const idb = (() => {
 })();
 async function loadGlbBuffer(buf, label, slot) {
   let gltf;
-  try { gltf = await new Promise((res, rej) => new GLTFLoader().parse(buf, '', res, rej)); }
+  try { gltf = await new Promise((res, rej) => newGLTFLoader().parse(buf, '', res, rej)); }
   catch (e) { console.error(e); setStatus(`The model file couldn’t be read (${e.message || e}). Try downloading it again.`); return false; }
   try { setModel(gltf.scene, label, slot); }
   catch (e) { console.error(e); setStatus(`The model loaded but couldn’t be set up (${e.message || e}). Send Claude a screenshot of this message.`); return false; }
@@ -3316,11 +3341,23 @@ function tick(t) {
   if (rec) drawRecFrame();
 }
 
-loadSample().then(() => {
+loadSample().then(async () => {
   requestAnimationFrame(tick);
   setMode('model');
-  $('#btnDemo').click();
-  setStatus('Press Start camera, then blink to print. Close your eyes to keep printing.');
+  // Anna's crocheted character; the demo mannequin stands in if the file is missing
+  try {
+    const r = await fetch('printing-machine-character.glb', { method: 'HEAD' });
+    if (!r.ok) throw 0;
+    await loadGlbUrl('printing-machine-character.glb', 'Printing machine', 0);
+  } catch { $('#btnDemo').click(); }
+});
+$('#btnStart').addEventListener('click', async () => {
+  const b = $('#btnStart'); b.disabled = true; b.textContent = 'Starting…';
+  audio();
+  await startCamera();
+  if (faceLm && video.srcObject) { $('#intro').classList.add('hide'); return; }
+  b.disabled = false; b.textContent = 'Try again';
+  const e = $('#introErr'); e.hidden = false; e.textContent = $('#status').textContent;
 });
 </script>
 </body>
