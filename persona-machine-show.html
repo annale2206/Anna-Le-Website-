@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Persona Machine</title>
+<!--
+  PERSONA MACHINE · THE SHOW SCREEN (Dec 2026)
+  One wide screen made of three squares, side by side:
+    left   = collection.html?side=left    (films 1, 3, 5 …)
+    center = identity-machine-gallery.html (the kiosk: headband, photo, words, film)
+    right  = collection.html?side=right   (films 2, 4, 6 …)
+  The code is typed once here and passed to all three. "display" makes the page full
+  screen, so the browser's tabs and address bar disappear; Esc is held by the page in
+  full screen (it resets the kiosk), so to leave full screen hold Esc for a moment.
+  ?code=0622 skips the code box. ?coin=sides also shows the coin counter on the two
+  collection squares (by default only the kiosk shows it).
+-->
+<style>
+  html, body{ margin:0; height:100%; background:#000; overflow:hidden; }
+  #wall{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  #wall iframe{ border:0; display:block; background:#000; width:var(--sq); height:var(--sq); }
+  #gate{ position:fixed; inset:0; z-index:10; background:#0a0d10; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:18px; font-family:'Space Mono', ui-monospace, monospace; color:#c8d4d8; }
+  #gate h1{ font-family:'VT323', monospace; font-weight:400; font-size:64px; color:#e8f0ee; margin:0; letter-spacing:.02em; }
+  #gate input{ background:#11161a; color:#e8f0ee; border:1px solid #2a3439; padding:12px 16px; font:inherit; font-size:22px;
+    letter-spacing:.4em; text-align:center; width:220px; }
+  #gate .hint{ font-size:12px; letter-spacing:.14em; text-transform:uppercase; opacity:.7; }
+  #display{ position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:5; background:#43e0c9; color:#0a0d10;
+    border:0; padding:10px 22px; font:700 13px 'Space Mono', monospace; letter-spacing:.14em; text-transform:uppercase;
+    cursor:pointer; box-shadow:0 2px 16px rgba(0,0,0,.6); }
+  body.full #display{ display:none; }
+</style>
+</head>
+<body>
+<div id="gate">
+  <h1>persona machine</h1>
+  <input id="code" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="code">
+  <div class="hint">type the code and press enter · then press “display”</div>
+</div>
+<button id="display" title="full screen: hides the browser tabs and address bar">display</button>
+<div id="wall"></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const wall = document.getElementById('wall');
+
+  // three equal squares, as big as the screen allows (black bars if it isn't exactly 3:1)
+  const fit = () => document.documentElement.style.setProperty('--sq', Math.min(innerWidth / 3, innerHeight) + 'px');
+  addEventListener('resize', fit); fit();
+
+  function build(code){
+    const c = encodeURIComponent(code), sideCoin = q.get('coin') === 'sides' ? '' : '&coin=0';
+    const keep = ['muse', 'playing', 'words', 'from', 'parts'].filter(k => q.has(k)).map(k => `&${k}=${encodeURIComponent(q.get(k))}`).join('');
+    const frames = [
+      `collection.html?side=left&code=${c}${sideCoin}`,
+      `identity-machine-gallery.html?code=${c}${keep}`,
+      `collection.html?side=right&code=${c}${sideCoin}`,
+    ];
+    wall.innerHTML = frames.map((src, i) =>
+      `<iframe src="${src}" title="${['left collection', 'kiosk', 'right collection'][i]}"
+        allow="camera; microphone; bluetooth; fullscreen; autoplay"></iframe>`).join('');
+    document.getElementById('gate').remove();
+  }
+
+  // the code: from ?code= or typed once
+  if (q.get('code')) build(q.get('code'));
+  else {
+    const box = document.getElementById('code'); box.focus();
+    box.addEventListener('keydown', e => { if (e.key === 'Enter' && box.value.trim()) build(box.value.trim()); });
+  }
+
+  // DISPLAY: full screen hides the tabs and the address bar. In full screen the page keeps
+  // Esc for the kiosk (it resets it); holding Esc down still leaves full screen.
+  document.getElementById('display').onclick = async () => {
+    try {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      if (navigator.keyboard && navigator.keyboard.lock) await navigator.keyboard.lock(['Escape']).catch(() => {});
+    } catch (e) { alert('Full screen was not allowed here. Press F11 instead.'); }
+  };
+  document.addEventListener('fullscreenchange', () => document.body.classList.toggle('full', !!document.fullscreenElement));
+</script>
+</body>
+</html>

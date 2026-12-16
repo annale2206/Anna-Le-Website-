@@ -31,7 +31,9 @@ export function mountCoin({ token, corner = 'bottom-right', every = 15000 } = {}
   #nm-coin .hit{ font-family:'VT323', monospace; font-size:clamp(18px, 1.7vw, 30px); color:#ff6b6b; height:1.15em;
     opacity:0; transition:opacity .6s ease; }
   #nm-coin.spending .hit{ opacity:1; }
-  #nm-coin.empty .num span{ color:#ff6b6b; }`;
+  #nm-coin.empty .num span{ color:#ff6b6b; }
+  /* square or tall screens (the show screen's middle square): sit above the kiosk's bottom captions */
+  @media (max-aspect-ratio: 4/3){ #nm-coin{ ${v}:${v === 'bottom' ? '9vh' : '3vh'}; } }`;
   document.head.appendChild(css);
 
   const el = document.createElement('div');
