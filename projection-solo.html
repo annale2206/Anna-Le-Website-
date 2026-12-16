@@ -137,7 +137,10 @@
   $('bands').innerHTML = BANDS.map(b=>`<div class="band"><div class="name">${b}</div><div class="track"><div class="fill" id="b-${b}"></div></div></div>`).join('');
 
   // ---------- fullscreen ----------
-  const goFull = ()=>{ if(!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{}); };
+  // inside the show screen (persona-machine-show.html) the whole wall goes full screen, not this square
+  const INSIDE = window.top !== window;
+  if(INSIDE) document.getElementById('hint').style.display = 'none';
+  const goFull = ()=>{ if(!INSIDE && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{}); };
   document.addEventListener('click', goFull);
   document.addEventListener('keydown', e=>{ if(e.key.toLowerCase() === 'f') goFull(); });
   document.addEventListener('fullscreenchange', ()=>{
@@ -249,6 +252,7 @@
   // open in this same browser (then the direct messages above are faster and win).
   const TOKEN_KEY = 'im-show-token';
   let token = '';
+  window.imShowToken = () => token;   // for the NEW MEDIA COIN corner below
   try{ const saved = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null'); if(saved && saved.exp > Date.now()) token = saved.token; }catch(e){}
   const seen = { a:0, b:0, live:0 };
   async function poll(){
@@ -452,6 +456,12 @@
   render();
   setTimeout(()=> $('hint').style.opacity = 0, 10000);
 })();
+</script>
+<script type="module">
+  // NEW MEDIA COIN on the show screen's middle square (coin-counter.js); ?coin=0 hides it
+  import { mountCoin } from './coin-counter.js';
+  if(new URLSearchParams(location.search).get('coin') !== '0')
+    mountCoin({ token: () => window.imShowToken && window.imShowToken(), corner: 'bottom-right', every: 10000 });
 </script>
 </body>
 </html>

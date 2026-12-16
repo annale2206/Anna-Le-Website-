@@ -14,7 +14,8 @@
   The code is typed once here and passed to all three. "display" makes the page full
   screen, so the browser's tabs and address bar disappear; Esc is held by the page in
   full screen (it resets the kiosk), so to leave full screen hold Esc for a moment.
-  ?code=0622 skips the code box. ?coin=sides also shows the coin counter on the two
+  ?middle=mirror: the kiosk runs on its own on the laptop (identity-machine-gallery.html) and the
+  middle square only mirrors it. ?code=0622 skips the code box. ?coin=sides also shows the coin counter on the two
   collection squares (by default only the kiosk shows it).
 -->
 <style>
@@ -52,9 +53,12 @@
   function build(code){
     const c = encodeURIComponent(code), sideCoin = q.get('coin') === 'sides' ? '' : '&coin=0';
     const keep = ['muse', 'playing', 'words', 'from', 'parts'].filter(k => q.has(k)).map(k => `&${k}=${encodeURIComponent(q.get(k))}`).join('');
+    // ?middle=mirror: the kiosk runs on the laptop; the middle square only shows what it is doing
+    // (projection-solo.html, which follows the kiosk), with the coin counter in its corner
+    const mirror = q.get('middle') === 'mirror';
     const frames = [
       `collection.html?side=left&code=${c}${sideCoin}`,
-      `identity-machine-gallery.html?code=${c}${keep}`,
+      mirror ? `projection-solo.html?code=${c}` : `identity-machine-gallery.html?code=${c}${keep}`,
       `collection.html?side=right&code=${c}${sideCoin}`,
     ];
     wall.innerHTML = frames.map((src, i) =>

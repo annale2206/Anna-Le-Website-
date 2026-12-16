@@ -2636,6 +2636,25 @@
   window.addEventListener('keydown', e=>{
     if(SOLO && e.key === 'Escape' && floorScreen.classList.contains('active')) resetForNextVisitor();
   });
+  // LAPTOP: a "full screen" button so the kiosk fills the laptop with no tabs or address bar.
+  // Only when the kiosk is its own page (not inside the show screen) and not already full screen.
+  // In full screen the page keeps Esc (it resets the kiosk); hold Esc to leave full screen.
+  if(window.top === window){
+    const fs = document.createElement('button');
+    fs.id = 'go-full'; fs.textContent = 'full screen';
+    fs.style.cssText = 'position:fixed;left:2vw;bottom:2.5vh;z-index:70;background:#43e0c9;color:#0a0d10;border:0;padding:9px 18px;font:700 12px "Space Mono",monospace;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;';
+    fs.onclick = async e => {
+      e.stopPropagation();
+      try{
+        await document.documentElement.requestFullscreen({ navigationUI:'hide' });
+        if(navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(()=>{});
+      }catch(err){ flashError('press F11 for full screen'); }
+    };
+    document.body.appendChild(fs);
+    const showFs = () => { fs.style.display = document.fullscreenElement ? 'none' : 'block'; };
+    document.addEventListener('fullscreenchange', showFs); showFs();
+  }
+
   // THE STOP (api/_coin.js): when the coins are spent, the kiosk shows a closing
   // message instead of starting a new visit (a visitor already in the middle finishes).
   let coinEmpty = false;

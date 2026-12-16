@@ -200,11 +200,23 @@
   }
 
   /* ---------- layout ---------- */
-  // number of films on screen → [columns, rows]
-  const GRID = { 1:[1,1], 2:[2,1], 3:[2,2], 4:[2,2], 5:[3,2], 6:[3,2], 7:[3,3], 8:[3,3], 9:[3,3],
-                 10:[4,3], 11:[4,3], 12:[4,3], 13:[4,4], 14:[4,4], 15:[4,4], 16:[4,4] };
-  // past 16: about as many columns as a 16:9 screen suggests, then enough rows
-  const gridFor = n => GRID[n] || (c => [c, Math.ceil(n / c)])(Math.ceil(Math.sqrt(n * 16 / 9)));
+  // number of films on screen → [columns, rows], chosen for the shape of this screen:
+  // the tiles come out as close as possible to the films' own shape (16:9 unless the films
+  // say otherwise), with few empty places. On a wide screen 2 films sit side by side; in a
+  // square (the show screen) they stack. Empty places make the newest films bigger (below).
+  let FILM_ASPECT = 16 / 9;
+  function gridFor(n){
+    const A = innerWidth / Math.max(1, innerHeight);
+    let best = [1, n], bestCost = Infinity;
+    for(let c = 1; c <= n; c++){
+      const r = Math.ceil(n / c);
+      if(c * r - n >= c) continue;                       // a whole empty row: never
+      const cost = Math.abs(Math.log((A * r / c) / FILM_ASPECT)) + 0.35 * (c * r - n) / n;
+      if(cost <= bestCost + 1e-9){ best = [c, r]; bestCost = Math.min(cost, bestCost); }   // a tie: more columns
+    }
+    return best;
+  }
+  addEventListener('resize', () => render([]));
   function render(freshKeys){
     const grid = $('grid');
     const n = shown.length;
@@ -273,6 +285,12 @@
     el.className = 'tile';
     el.innerHTML = '<canvas class="still"></canvas><video muted playsinline class="wait"></video><div class="cap"><div class="words"></div><div class="meta"></div></div>';
     const vid = el.querySelector('video'), still = el.querySelector('canvas');
+    // the films' real shape decides the grid (tall or wide films)
+    vid.addEventListener('loadedmetadata', () => {
+      if(!vid.videoWidth) return;
+      const a = vid.videoWidth / vid.videoHeight;
+      if(Math.abs(a / FILM_ASPECT - 1) > 0.1){ FILM_ASPECT = a; render([]); }
+    });
     let urls = e.urls, part = 0, stopped = false, current = null, active = null, hasStill = false;
     // keep the current picture as a small still frame
     const grab = () => {
