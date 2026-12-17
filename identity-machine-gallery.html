@@ -2168,7 +2168,15 @@
       video.srcObject = stream;
       led1.classList.add('on');
     } catch(err){
-      flashError('camera permission was blocked, check your browser\'s site settings');
+      // say what really went wrong (the same message for every error was misleading)
+      const why = {
+        NotAllowedError: 'camera permission was blocked, check your browser\'s site settings',
+        NotReadableError: 'the camera is being used by another app (Resolume, Teams, Zoom, another tab), close it and reload',
+        NotFoundError: 'no camera was found, plug one in and reload',
+        OverconstrainedError: 'this camera could not be opened, try another camera and reload',
+        AbortError: 'the camera could not start, close other apps using it and reload',
+      }[err && err.name] || ('the camera could not start (' + ((err && err.name) || 'unknown') + '), reload the page');
+      flashError(why);
     }
   }
 

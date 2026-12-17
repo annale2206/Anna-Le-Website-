@@ -132,19 +132,28 @@
   // phone hotspot can stream live). Until a new film is saved, its tile shows the
   // film's first picture; it starts moving as soon as the download is done.
   const saving = new Map();               // url → promise of true (saved) / false
+  // Films are saved ONE AT A TIME: on slow venue internet the first film is ready (and moving)
+  // as soon as possible, instead of all of them finishing late together. A save that takes
+  // longer than 5 minutes is given up, so it never blocks the queue.
+  let saveQueue = Promise.resolve();
   function saveNow(url){
     if(!('caches' in window)) return Promise.resolve(false);
-    if(!saving.has(url)) saving.set(url, (async()=>{
-      try{
-        const c = await caches.open(FILM_CACHE);
-        if(await c.match(url)) return true;
-        const net = await fetch(url, { mode:'cors' });
-        if(!net.ok) return false;
-        await c.put(url, net);
-        return true;
-      }catch(e){ return false; }
-      finally{ setTimeout(() => saving.delete(url), 1000); }
-    })());
+    if(!saving.has(url)){
+      const job = saveQueue.then(async()=>{
+        const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 5 * 60 * 1000);
+        try{
+          const c = await caches.open(FILM_CACHE);
+          if(await c.match(url)) return true;
+          const net = await fetch(url, { mode:'cors', signal: ctl.signal });
+          if(!net.ok) return false;
+          await c.put(url, net);
+          return true;
+        }catch(e){ return false; }
+        finally{ clearTimeout(t); setTimeout(() => saving.delete(url), 1000); }
+      });
+      saveQueue = job.catch(() => false);
+      saving.set(url, job);
+    }
     return saving.get(url);
   }
   async function savedUrl(url){
@@ -330,10 +339,25 @@
             if(grab()){ el.classList.add('resting'); vid.removeAttribute('src'); vid.load(); }
           }, { once:true });
         }
-        const ok = await saveNow(url);
+        // wait up to 20 s for the saved copy; if it isn't ready (slow internet), play the film
+        // straight from the internet now and switch to the saved copy when it is ready
+        const saved = saveNow(url);
+        const ok = await Promise.race([saved, new Promise(r => setTimeout(() => r('late'), 20000))]);
         if(stopped || !active || current !== url) return;
-        src = ok ? await savedUrl(url) : null;
-        if(!src){ vid.preload = 'auto'; vid.play().catch(()=>{}); return; }   // could not save it: stream instead
+        src = ok === true ? await savedUrl(url) : null;
+        if(!src){
+          vid.loop = urls.length === 1; vid.preload = 'auto'; vid.src = url;     // stream it
+          vid.play().catch(()=>{});
+          saved.then(async done => {
+            if(!done || stopped || !active || current !== url) return;
+            const b = await savedUrl(url);                                      // saved now: use the local copy
+            if(!b || current !== url){ if(b) URL.revokeObjectURL(b); return; }
+            const t = vid.currentTime; current = b; vid.src = b;
+            vid.addEventListener('loadedmetadata', () => { try{ vid.currentTime = t; }catch(e){} }, { once:true });
+            vid.play().catch(()=>{});
+          });
+          return;
+        }
       }
       if(current && current.startsWith('blob:')) URL.revokeObjectURL(current);
       current = src;
