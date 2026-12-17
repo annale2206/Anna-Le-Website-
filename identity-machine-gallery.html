@@ -388,6 +388,8 @@
   #wait-panel .what{ font-size:clamp(11px, .9vw, 15px); letter-spacing:.18em; text-transform:uppercase; color:#c8d4d8; text-shadow:0 1px 8px #000; }
   body.solo #dashboard{ background:linear-gradient(to bottom, rgba(10,13,16,.85), rgba(10,13,16,0)); border-bottom:none; }
   body.solo .pair-cols, body.solo .intent-pair, body.solo .pair-read{ grid-template-columns:1fr; width:min(560px, 92vw); margin-left:auto; margin-right:auto; }
+  /* one visitor: the step guide takes the top of the screen; the counters are for the artist, not visitors */
+  body.solo #dashboard .stat{ visibility:hidden; }
 </style>
 </head>
 <body>
@@ -829,13 +831,15 @@
     // GALLERY one-visitor timing: a shorter reading, eyes open the whole time
     // (no eyes-closed half: it only fed a research check, not the portrait).
     // ?baseline= and ?scan= still override these.
-    BASELINE_SECONDS = Math.max(10, Number(params.get('baseline')) || 20);
+    // Dec 16: shorter still, so the line moves at the show: 10 s relaxed, 6 s holding
+    BASELINE_SECONDS = Math.max(6, Number(params.get('baseline')) || 10);
     EYES_OPEN_SECONDS = BASELINE_SECONDS;      // never switches to eyes closed
-    SCAN_SECONDS = Math.max(5, Number(params.get('scan')) || 10);
-    READING_SECONDS = 5;
+    SCAN_SECONDS = Math.max(5, Number(params.get('scan')) || 6);
+    READING_SECONDS = 4;
     FILM_PARTS = Math.min(4, Math.max(1, Number(params.get('parts')) || 1));   // one 8-second film per visitor
-    WORN_HOLD_SECONDS = 3;
+    WORN_HOLD_SECONDS = 2;
     document.body.classList.add('solo');
+    buildGuide();                              // the step bar and the headband drawing
     $('cap-1').textContent = SOLO_CAP1;
     $('status-2').textContent = 'your portrait';
     $('status-3').textContent = 'your film';
@@ -1740,7 +1744,7 @@
           $('scan-phase').textContent = 'get ready';
           $('scan-instruction').textContent = SOLO
             ? (worn ? `headband on · starting in ${Math.max(0, Math.ceil(WORN_HOLD_SECONDS - held))} s · stay still`
-                    : `put on the headband · waiting for good contact (${good('a')}/4 sensors) · or press start`)
+                    : `put on the headband like the picture · ${good('a')} of 4 dots green`)
             : worn
             ? `both headbands on · starting in ${Math.max(0, Math.ceil(WORN_HOLD_SECONDS - held))} s · stay still`
             : `put on the headbands · waiting for good contact (A ${good('a')}/4 · B ${good('b')}/4 sensors) · or press start`;
@@ -1777,7 +1781,8 @@
         if(scan.phase === 'holdSettle' && now - scan.startAt > HOLD_SETTLE_SECONDS*1000){ scan.phase = 'reading'; scan.startAt = now; }
         if(scan.phase === 'holdSettle'){
           $('scan-phase').textContent = '03 · holding your words';
-          $('scan-instruction').textContent = 'hands still · rest your eyes on the screen · hold your own words in mind';
+          $('scan-instruction').textContent = SOLO ? 'hold your answer in your mind · stay still · almost done'
+            : 'hands still · rest your eyes on the screen · hold your own words in mind';
         }
 
         if(recording){
@@ -1796,6 +1801,7 @@
           } else {
             $('scan-instruction').textContent = poor.length
               ? (SOLO ? 'adjust the headband, sensors need skin contact' : `adjust ${poor.map(k=>k.toUpperCase()).join(' and ')}'s headband, sensors need skin contact`)
+              : (SOLO && isBase) ? `relax · look softly at the screen · breathe normally · ${left} s`
               : isBase ? (closed ? `close your eyes now · relax · a bell and a voice will tell you to open them · ${left} s`
                                  : `keep your eyes open · look softly at the screen · breathe normally · stay still · ${left} s`)
                        : SOLO ? 'hold your own words in mind · hands still, soft gaze' : 'hold your own words in mind · hands still, soft gaze · a soft bell sounds when your two minds meet';
@@ -2644,6 +2650,72 @@
   window.addEventListener('keydown', e=>{
     if(SOLO && e.key === 'Escape' && floorScreen.classList.contains('active')) resetForNextVisitor();
   });
+  // GUIDE (one visitor, Dec 16): numbered steps along the top, the current one lit, and a
+  // drawing of how to wear the Muse while the visitor puts it on.
+  const GUIDE_STEPS = ['take your photo', 'put on the headband', 'relax', 'write & think', 'your portrait & film'];
+  function buildGuide(){
+    if($('guide')) return;
+    const css = document.createElement('style');
+    css.textContent = `
+      #guide{ position:fixed; top:7.2vh; left:50%; transform:translateX(-50%); z-index:45; display:none; gap:.6vw;
+        font-family:'Space Mono',monospace; pointer-events:none; }
+      body.solo #guide.on{ display:flex; }
+      #guide .st{ display:flex; align-items:center; gap:.5em; padding:.45em .9em; border:1px solid rgba(232,240,238,.18);
+        border-radius:999px; color:rgba(232,240,238,.45); font-size:clamp(10px,.95vw,15px); letter-spacing:.08em;
+        text-transform:uppercase; background:rgba(10,13,16,.55); transition:all .4s ease; white-space:nowrap; }
+      #guide .st b{ display:inline-grid; place-items:center; width:1.7em; height:1.7em; border-radius:50%;
+        border:1px solid currentColor; font-weight:700; }
+      #guide .st.now{ color:#0a0d10; background:#43e0c9; border-color:#43e0c9; transform:scale(1.08); }
+      #guide .st.done{ color:#43e0c9; border-color:rgba(67,224,201,.4); }
+      #wear{ display:none; margin:14px auto 0; align-items:center; justify-content:center; gap:2.4vw; }
+      body.solo #wear.on{ display:flex; }
+      #wear svg{ width:clamp(170px,17vw,280px); height:auto; }
+      #wear ol{ margin:0; padding-left:1.3em; text-align:left; font-family:'Space Mono',monospace; color:#e8f0ee;
+        font-size:clamp(12px,1.15vw,19px); line-height:1.55; max-width:30em; }
+      #wear ol li::marker{ color:#43e0c9; font-weight:700; }`;
+    document.head.appendChild(css);
+    const g = document.createElement('div'); g.id = 'guide';
+    g.innerHTML = GUIDE_STEPS.map((t, i) => `<div class="st" data-i="${i + 1}"><b>${i + 1}</b>${t}</div>`).join('');
+    document.body.appendChild(g);
+    const w = document.createElement('div'); w.id = 'wear';
+    w.innerHTML = `
+      <svg viewBox="0 0 300 270" aria-label="how to wear the headband">
+        <ellipse cx="150" cy="150" rx="74" ry="96" fill="none" stroke="#9fb0b5" stroke-width="3"/>
+        <ellipse cx="74" cy="158" rx="11" ry="20" fill="none" stroke="#9fb0b5" stroke-width="3"/>
+        <ellipse cx="226" cy="158" rx="11" ry="20" fill="none" stroke="#9fb0b5" stroke-width="3"/>
+        <path d="M118 150 q10 -7 20 0 M162 150 q10 -7 20 0" fill="none" stroke="#9fb0b5" stroke-width="3" stroke-linecap="round"/>
+        <path d="M133 200 q17 10 34 0" fill="none" stroke="#9fb0b5" stroke-width="3" stroke-linecap="round"/>
+        <path d="M80 118 Q150 82 220 118" fill="none" stroke="#43e0c9" stroke-width="12" stroke-linecap="round"/>
+        <path d="M80 118 Q66 140 70 176 M220 118 Q234 140 230 176" fill="none" stroke="#43e0c9" stroke-width="8" stroke-linecap="round"/>
+        <circle cx="124" cy="101" r="6" fill="#ffd23f"/><circle cx="176" cy="101" r="6" fill="#ffd23f"/>
+        <circle cx="70" cy="176" r="6" fill="#ffd23f"/><circle cx="230" cy="176" r="6" fill="#ffd23f"/>
+        <path d="M150 40 v26 m-8 -10 l8 10 l8 -10" fill="none" stroke="#e8f0ee" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+      <ol>
+        <li>the band goes <b>across your forehead</b>, just above the eyebrows</li>
+        <li>the ends rest <b>behind your ears</b>, touching the skin</li>
+        <li>move hair out of the way · wait for <b>4 green dots</b></li>
+      </ol>`;
+    $('scan-instruction').after(w);
+    setInterval(updateGuide, 300);
+  }
+  function updateGuide(){
+    const g = $('guide'), w = $('wear'); if(!g) return;
+    const on = id => $(id) && $(id).classList.contains('active');
+    let step = 0;
+    if(on('floor')) step = (maxStage <= 1 && !busy) ? 1 : 5;
+    // scan phases: idle/settling/ready = putting it on · baseline = relax · writing/waiting/reading = write & hold
+    else if(on('scan')) step = ['idle', 'settling', 'ready'].includes(scan.phase) ? 2 : scan.phase === 'baseline' ? 3 : 4;
+    else if(on('intent')) step = 4;
+    else if(on('reading')) step = 5;
+    g.classList.toggle('on', step > 0 && !$('coin-empty'));
+    g.querySelectorAll('.st').forEach(el => {
+      const i = Number(el.dataset.i);
+      el.classList.toggle('now', i === step); el.classList.toggle('done', i < step);
+    });
+    w.classList.toggle('on', step === 2);
+  }
+
   // LAPTOP: a "full screen" button so the kiosk fills the laptop with no tabs or address bar.
   // Only when the kiosk is its own page (not inside the show screen) and not already full screen.
   // In full screen the page keeps Esc (it resets the kiosk); hold Esc to leave full screen.
