@@ -25,7 +25,7 @@
 // The list only grows; nothing is ever deleted from Blob by this route.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { put } from '@vercel/blob';
+import { put, del, list } from '@vercel/blob';
 import { Redis } from '@upstash/redis';
 import { hasValidToken, accessCode, soloCode, sameCode } from './_auth.js';
 import { coinState } from './_coin.js';
@@ -46,7 +46,42 @@ const redis = (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN)
   : null;
 async function addToCollection(entry) {
   if (!redis) return;
-  try { await redis.rpush(COLLECTION, JSON.stringify(entry)); } catch (e) { /* the wall is optional */ }
+  try { await redis.rpush(COLLECTION, JSON.stringify(entry)); } catch (e) { /* the wall is optional */ return; }
+  if (entry.kind === 'video') { try { await keepOnlyNewest(); } catch (e) { console.warn('[archive] prune', e.message); } }
+}
+
+// PRIVACY: only the newest KEEP_VISITORS visitors are kept (20 by default, COLLECTION_KEEP in
+// Vercel changes it). When visitor 21 arrives, visitor 1's film and record are DELETED from
+// Blob storage and removed from the list, for good. Same for 22 → 2, and so on.
+const KEEP_VISITORS = Math.max(1, Number(process.env.COLLECTION_KEEP) || 20);
+const rawRedis = (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN)
+  ? new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN, automaticDeserialization: false })
+  : null;
+async function keepOnlyNewest() {
+  if (!rawRedis) return;
+  const raw = await rawRedis.lrange(COLLECTION, 0, -1) || [];
+  const visitors = new Map();   // day/id → { t, raws: [], urls: [] }
+  for (const x of raw) {
+    let e; try { e = JSON.parse(x); } catch (err) { continue; }
+    if (!e || !e.day || !e.id) continue;
+    const key = e.day + '/' + e.id;
+    const v = visitors.get(key) || { day: e.day, id: e.id, t: 0, raws: [], urls: [], hasFilm: false };
+    v.raws.push(x);
+    if (e.kind === 'video' && e.url) { v.urls.push(e.url); v.hasFilm = true; v.t = Math.max(v.t, Number(e.t) || 0); }
+    visitors.set(key, v);
+  }
+  const withFilm = [...visitors.values()].filter(v => v.hasFilm).sort((a, b) => b.t - a.t);
+  const old = withFilm.slice(KEEP_VISITORS);
+  for (const v of old) {
+    const urls = [...v.urls];
+    try {   // the visitor's record folder (info.json)
+      const l = await list({ prefix: `${FOLDER}/${v.day}/${v.id}/` });
+      for (const b of l.blobs || []) urls.push(b.url);
+    } catch (e) {}
+    const ours = urls.filter(u => /\.public\.blob\.vercel-storage\.com\//.test(u));
+    if (ours.length) { try { await del(ours); } catch (e) { console.warn('[archive] delete', e.message); } }
+    for (const x of v.raws) await rawRedis.lrem(COLLECTION, 0, x);
+  }
 }
 
 // the saved films, one entry per visitor (or pair), oldest first
