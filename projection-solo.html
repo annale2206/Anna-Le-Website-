@@ -457,6 +457,24 @@
   setTimeout(()=> $('hint').style.opacity = 0, 10000);
 })();
 </script>
+<script>
+  // WATCHDOG (Dec 17): a film that should be playing but has frozen (the window moved to the
+  // projector, a graphics hiccup) is started again from where it was
+  (function(){
+    const st = new WeakMap();
+    setInterval(() => document.querySelectorAll('video').forEach(v => {
+      if(!v.getAttribute('src') && !v.srcObject) return;
+      const w = st.get(v) || { t: -1, n: 0 }; st.set(v, w);
+      const shown = v.offsetParent !== null && getComputedStyle(v).opacity !== '0';
+      if(!shown || v.ended){ w.n = 0; return; }
+      if(v.paused && v.autoplay !== false && v.loop){ v.play().catch(()=>{}); }
+      const moving = v.currentTime !== w.t; w.t = v.currentTime;
+      if(!v.paused && v.readyState >= 3 && !moving) w.n++; else w.n = 0;
+      if(w.n >= 3 && !v.srcObject){ w.n = 0; const src = v.src, t = v.currentTime; v.src = src;
+        v.addEventListener('loadedmetadata', () => { try{ v.currentTime = t; }catch(e){} }, { once:true }); v.play().catch(()=>{}); }
+    }), 2000);
+  })();
+</script>
 <script type="module">
   // NEW MEDIA COIN on the show screen's middle square (coin-counter.js); ?coin=0 hides it
   import { mountCoin } from './coin-counter.js';

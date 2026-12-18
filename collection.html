@@ -226,6 +226,9 @@
     return best;
   }
   addEventListener('resize', () => render([]));
+  setInterval(() => { for(const t of tiles.values()) t.check(); }, 2000);
+  // back on screen (moved to another display, woken up): check every film straight away
+  document.addEventListener('visibilitychange', () => { if(!document.hidden) for(const t of tiles.values()) t.check(); });
   function render(freshKeys){
     const grid = $('grid');
     const n = shown.length;
@@ -379,6 +382,7 @@
       vid.addEventListener('seeked', finish, { once:true });
       setTimeout(done, 10000);
     });
+    const wd = { lastT: -1, stuck: 0 };
     return {
       el,
       setActive(on){
@@ -398,6 +402,22 @@
         if(grew) vid.loop = urls.length === 1;   // a later part arrived: play the parts in order from now on
       },
       stop(){ stopped = true; unload(); },
+      // WATCHDOG: a film that should play but has frozen (moving the window to another screen,
+      // a graphics hiccup, a stalled download) is started again from where it was
+      check(){
+        if(stopped || !active || !vid.getAttribute('src')) { wd.stuck = 0; return; }
+        if(vid.paused && !vid.ended){ vid.play().catch(()=>{}); }
+        const moving = vid.currentTime !== wd.lastT;
+        wd.lastT = vid.currentTime;
+        if(!vid.paused && vid.readyState >= 3 && !moving) wd.stuck++; else wd.stuck = 0;
+        if(wd.stuck >= 3){                         // about 6 s without moving while it could play
+          wd.stuck = 0;
+          const src = vid.src, t = vid.currentTime;
+          vid.src = src;
+          vid.addEventListener('loadedmetadata', () => { try{ vid.currentTime = t; }catch(e){} }, { once:true });
+          vid.play().catch(()=>{});
+        }
+      },
     };
   }
 
