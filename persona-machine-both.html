@@ -31,7 +31,7 @@
     letter-spacing:.14em; text-transform:uppercase; cursor:pointer; }
   #gate .hint{ font-size:12px; letter-spacing:.12em; text-transform:uppercase; opacity:.7; max-width:560px; line-height:1.7; }
   #msg{ color:#ffb86b; }
-  #adjBtn{ position:fixed; z-index:20; right:8px; top:8px; background:rgba(67,224,201,.18); color:#43e0c9; border:1px solid #43e0c9;
+  #adjBtn{ position:fixed; z-index:20; background:rgba(67,224,201,.18); color:#43e0c9; border:1px solid #43e0c9;
     font:700 11px 'Space Mono', monospace; letter-spacing:.14em; text-transform:uppercase; padding:6px 10px; cursor:pointer; opacity:.5; }
   #adjBtn:hover{ opacity:1; }
   #adj{ position:fixed; inset:0; z-index:30; display:none; background:rgba(0,0,0,.35); font-family:'Space Mono', monospace; }
@@ -146,6 +146,10 @@
     const P = place(document.getElementById('proj'), projR);
     const sq = Math.floor(Math.min(P.w / 3, P.h));
     document.querySelectorAll('.sq').forEach(f => { f.style.width = sq + 'px'; f.style.height = sq + 'px'; });
+    // the ADJUST button sits at the bottom middle of the laptop part, where it is easy to find
+    const ab = document.getElementById('adjBtn');
+    ab.style.left = (L.w ? Math.max(0, lapR.x) + L.w / 2 - 45 : 8) + 'px';
+    ab.style.top = (L.h ? Math.max(0, lapR.y) + L.h - 40 : 8) + 'px';
     return { lapR, projR };
   }
 
