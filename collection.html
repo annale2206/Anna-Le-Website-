@@ -190,13 +190,27 @@
   }
 
   async function refresh(){
-    if(!token){ askCode(); return; }
+    // the code is in the link but the pass could not be fetched (no internet): try again,
+    // and meanwhile keep showing the films (the box asking for the code only comes without ?code=)
+    if(!token && params.get('code')) await unlockWith(params.get('code'));
+    if(!token && !params.get('code')){ askCode(); return; }
     try{
-      const r = await fetch('/api/archive', { cache:'no-store', headers:{ 'x-im-token': token } });
+      // no internet or the server is down when the page starts: show the last list this screen saw
+      const lastSeen = () => { try{ return { films: JSON.parse(localStorage.getItem('im-collection-last') || '[]') }; }catch(e){ return { films: [] }; } };
+      const offline = { ok: false, status: 0, json: async () => lastSeen() };
+      const r = !token ? offline : await fetch('/api/archive', { cache:'no-store', headers:{ 'x-im-token': token } }).catch(() => offline);
       if(r.status === 401){ if(passCode && await unlockWith(passCode)) return; token = null; try{ localStorage.removeItem(TOKEN_KEY); }catch(e){} askCode(); return; }
       const d = await r.json();
       if(d.error) console.warn('[collection]', d.error);
-      const all = toEntries(d.films || []);
+      // NEVER GO BLANK: an error or an empty answer keeps the films that are showing now;
+      // with nothing on screen yet, the last list this screen saw is shown instead
+      let d2 = d;
+      if(!r.ok || d.error || !(d.films || []).length){
+        if(entries.length) return;
+        d2 = lastSeen();
+        if(!d2.films.length) return;
+      } else { try{ localStorage.setItem('im-collection-last', JSON.stringify(d.films)); }catch(e){} }
+      const all = toEntries(d2.films || []);
       // two collection screens: in the order the films were made, 1st → left, 2nd → right, 3rd → left…
       // the wall shows only the newest WALL_MAX films (20 by default: 10 on each side screen).
       // Older films are only hidden: they stay saved in storage. ?max=30 changes the number.
