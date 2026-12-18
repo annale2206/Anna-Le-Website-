@@ -789,6 +789,17 @@
     if(entered.length === 4){ checkCode(entered); }
   });
 
+  // the pass from /api/unlock lasts 8 hours: renew it every 6 hours with the same code,
+  // so the kiosk can run all day and night without anyone typing the code again
+  let passCode = null;
+  setInterval(async ()=>{
+    if(!passCode) return;
+    try{
+      const r = await fetch('/api/unlock', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ code: passCode }) });
+      const d = r.ok ? await r.json() : {};
+      if(d.token) accessToken = d.token;
+    }catch(e){}
+  }, 6 * 3600 * 1000);
   async function checkCode(code){
     let ok = false;
     try{
@@ -796,7 +807,7 @@
         method:'POST', headers:{ 'Content-Type':'application/json' },
         body: JSON.stringify({ code })
       });
-      if(res.ok){ const d = await res.json(); if(d.token){ accessToken = d.token; ok = true; if(d.mode === 'solo') setSolo(); } }
+      if(res.ok){ const d = await res.json(); if(d.token){ accessToken = d.token; ok = true; passCode = code; if(d.mode === 'solo') setSolo(); } }
     }catch(e){}
     {
       if(ok){ setTimeout(enterMachine, 200); }
@@ -814,7 +825,7 @@
   // ?code=8989 in the link → skip the keypad (useful when refreshing during a show)
   if(params.get('code')) setTimeout(()=> checkCode(String(params.get('code')).slice(0, 8)), 300);
 
-  if(params.get('coin') !== '0') mountCoin({ token: () => accessToken, corner: 'bottom-right' });
+  if(params.get('coin') !== '0') mountCoin({ token: () => accessToken, corner: 'bottom-right', every: 30000 });
   const authHeaders = extra => ({ ...(extra || {}), 'x-im-token': accessToken || '' });
 
 

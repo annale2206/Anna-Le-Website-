@@ -261,7 +261,7 @@
     if(!token || performance.now() - lastLocal < 5000) return;
     try{
       const r = await fetch('/api/show', { cache:'no-store', headers:{ 'x-im-token': token } });
-      if(r.status === 401){ token = ''; try{ localStorage.removeItem(TOKEN_KEY); }catch(e){} askCode(); return; }
+      if(r.status === 401){ if(passCode && await unlockWith(passCode)) return; token = ''; try{ localStorage.removeItem(TOKEN_KEY); }catch(e){} askCode(); return; }
       const d = await r.json();
       let changed = false;
       ['a','b'].forEach(k=>{ const x = d[k]; if(x && x.t > seen[k]){ seen[k] = x.t; S[k] = x.s || { mode:'idle' }; changed = true; } });
@@ -299,12 +299,15 @@
     });
   }
   // ?code=1996 in the link → unlock on its own, no typing (handy after every refresh)
+  // the pass lasts 8 hours: renew it every 6 hours with the same code (runs day and night)
+  let passCode = null;
+  setInterval(()=>{ if(passCode) unlockWith(passCode); }, 6 * 3600 * 1000);
   async function unlockWith(code){
     try{
       const r = await fetch('/api/unlock', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ code }) });
       const d = r.ok ? await r.json() : {};
       if(d.token){
-        token = d.token;
+        token = d.token; passCode = code;
         try{ localStorage.setItem(TOKEN_KEY, JSON.stringify({ token, exp: Date.now() + 7.5*3600*1000 })); }catch(e){}
         const box = $('code-box'); if(box) box.remove();
         return true;
@@ -479,7 +482,7 @@
   // NEW MEDIA COIN on the show screen's middle square (coin-counter.js); ?coin=0 hides it
   import { mountCoin } from './coin-counter.js';
   if(new URLSearchParams(location.search).get('coin') !== '0')
-    mountCoin({ token: () => window.imShowToken && window.imShowToken(), corner: 'bottom-right', every: 10000 });
+    mountCoin({ token: () => window.imShowToken && window.imShowToken(), corner: 'bottom-right', every: 30000 });
 </script>
 </body>
 </html>

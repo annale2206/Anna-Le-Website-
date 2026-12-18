@@ -90,7 +90,7 @@
   const PLAY_MAX = params.get('playing') === 'all' ? Infinity : Math.max(1, Number(params.get('playing')) || 20);
   const SHOW_WORDS = params.get('words') !== '0';
   const SIDE = ['left', 'right'].includes(params.get('side')) ? params.get('side') : '';
-  const POLL_MS = 20000;
+  const POLL_MS = 60000;   // new films are rare: once a minute keeps the free database inside its monthly limit
   const TURN_MS = 6000;         // more films than PLAY_MAX: which films play changes this often
 
   /* ---------- access code (same codes as the machine) ---------- */
@@ -98,12 +98,15 @@
   window.imCollectionToken = () => token;   // for the NEW MEDIA COIN corner below
   let token = null;
   try{ const t = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null'); if(t && t.exp > Date.now()) token = t.token; }catch(e){}
+  // the pass lasts 8 hours: renew it every 6 hours with the same code (runs day and night)
+  let passCode = null;
+  setInterval(()=>{ if(passCode) unlockWith(passCode); }, 6 * 3600 * 1000);
   async function unlockWith(code){
     try{
       const r = await fetch('/api/unlock', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ code }) });
       const d = r.ok ? await r.json() : {};
       if(d.token){
-        token = d.token;
+        token = d.token; passCode = code;
         try{ localStorage.setItem(TOKEN_KEY, JSON.stringify({ token, exp: Date.now() + 7.5*3600*1000 })); }catch(e){}
         const box = $('code-box'); if(box) box.remove();
         return true;
@@ -190,7 +193,7 @@
     if(!token){ askCode(); return; }
     try{
       const r = await fetch('/api/archive', { cache:'no-store', headers:{ 'x-im-token': token } });
-      if(r.status === 401){ token = null; try{ localStorage.removeItem(TOKEN_KEY); }catch(e){} askCode(); return; }
+      if(r.status === 401){ if(passCode && await unlockWith(passCode)) return; token = null; try{ localStorage.removeItem(TOKEN_KEY); }catch(e){} askCode(); return; }
       const d = await r.json();
       if(d.error) console.warn('[collection]', d.error);
       const all = toEntries(d.films || []);
@@ -449,7 +452,7 @@
   // NEW MEDIA COIN: corner countdown of the Google credit (coin-counter.js); ?coin=0 hides it
   import { mountCoin } from './coin-counter.js';
   if(new URLSearchParams(location.search).get('coin') !== '0')
-    mountCoin({ token: () => window.imCollectionToken && window.imCollectionToken(), corner: 'top-left', every: 10000 });
+    mountCoin({ token: () => window.imCollectionToken && window.imCollectionToken(), corner: 'top-left', every: 30000 });
 </script>
 </body>
 </html>
