@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Persona Machine · both screens</title>
+<!--
+  PERSONA MACHINE · ONE WINDOW ACROSS BOTH SCREENS (Dec 2026)
+  Windows "Extend these displays": the laptop and the projector make one wide desktop.
+  This page opens ONE browser window stretched over both, so there is only one window and
+  nothing pauses when the visitor clicks the kiosk (Chrome pauses videos in windows that are
+  covered or not in front; with one window that never happens).
+    on the laptop's part     = identity-machine-gallery.html (the kiosk)
+    on the projector's part  = three squares: left collection · mirror of the kiosk · right collection
+  Chrome asks once for "window management" permission: allow it, so the page knows where each screen is.
+  Without it the page assumes the laptop is on the left and the projector on the right.
+  ?code=0622 skips the code box.
+-->
+<style>
+  html, body{ margin:0; height:100%; background:#000; overflow:hidden; }
+  .part{ position:fixed; background:#000; }
+  .part iframe{ border:0; display:block; background:#000; }
+  #proj{ display:flex; align-items:center; justify-content:center; }
+  #gate{ position:fixed; inset:0; z-index:10; background:#0a0d10; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:18px; font-family:'Space Mono', ui-monospace, monospace; color:#c8d4d8; text-align:center; }
+  #gate h1{ font-family:'VT323', monospace; font-weight:400; font-size:64px; color:#e8f0ee; margin:0; }
+  #gate input{ background:#11161a; color:#e8f0ee; border:1px solid #2a3439; padding:12px 16px; font:inherit; font-size:22px;
+    letter-spacing:.4em; text-align:center; width:220px; }
+  #gate button{ background:#43e0c9; color:#0a0d10; border:0; padding:14px 26px; font:700 14px 'Space Mono', monospace;
+    letter-spacing:.14em; text-transform:uppercase; cursor:pointer; }
+  #gate .hint{ font-size:12px; letter-spacing:.12em; text-transform:uppercase; opacity:.7; max-width:560px; line-height:1.7; }
+  #msg{ color:#ffb86b; }
+</style>
+</head>
+<body>
+<div id="gate">
+  <h1>persona machine</h1>
+  <input id="code" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="code">
+  <button id="go">open across both screens</button>
+  <div class="hint">windows display setting: <b>extend</b>. type the code, press the button.<br>
+    if chrome asks about “window management”, press <b>allow</b>.</div>
+  <div class="hint" id="msg"></div>
+</div>
+<div class="part" id="lap"></div>
+<div class="part" id="proj"></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const inPopup = q.get('span') === '1';
+  let screensInfo = null;   // from getScreenDetails, if allowed
+
+  async function getScreens(){
+    if (!('getScreenDetails' in window)) return null;
+    try { const d = await window.getScreenDetails(); return d; } catch (e) { return null; }
+  }
+  // laptop = the built-in screen (or the main one); projector = the biggest other one
+  function pick(d){
+    const s = d.screens;
+    if (s.length < 2) return null;
+    const lap = s.find(x => x.isInternal) || s.find(x => x.isPrimary) || s[0];
+    const proj = s.filter(x => x !== lap).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    return { lap, proj };
+  }
+
+  // ---------- the button on the first page: open one window over both screens ----------
+  async function openSpan(code){
+    const msg = document.getElementById('msg');
+    const d = await getScreens();
+    const p = d && pick(d);
+    let left, top, width, height;
+    if (p){
+      left = Math.min(p.lap.left, p.proj.left); top = Math.min(p.lap.top, p.proj.top);
+      width = Math.max(p.lap.left + p.lap.width, p.proj.left + p.proj.width) - left;
+      height = Math.max(p.lap.top + p.lap.height, p.proj.top + p.proj.height) - top;
+    } else {
+      left = 0; top = 0; width = screen.width * 2; height = screen.height;   // guess: projector to the right
+    }
+    const url = `${location.pathname}?span=1&code=${encodeURIComponent(code)}`;
+    const w = window.open(url, 'personaBoth', `popup,left=${left},top=${top},width=${width},height=${height}`);
+    if (!w) { msg.textContent = 'chrome blocked the new window: click the icon at the right of the address bar and choose “always allow pop-ups”, then press the button again.'; return; }
+    if (!p) msg.textContent = 'could not read where the screens are. if the window does not cover both, drag its edges over both screens.';
+    else msg.textContent = 'opened. you can close this tab.';
+  }
+
+  // ---------- inside the wide window: place the kiosk on the laptop, the squares on the projector ----------
+  function buildParts(code){
+    const c = encodeURIComponent(code);
+    document.getElementById('lap').innerHTML =
+      `<iframe id="kiosk" src="identity-machine-gallery.html?code=${c}" title="kiosk" allow="camera; microphone; bluetooth; fullscreen; autoplay"></iframe>`;
+    document.getElementById('proj').innerHTML = [
+      `collection.html?side=left&code=${c}&coin=0`,
+      `projection-solo.html?code=${c}`,
+      `collection.html?side=right&code=${c}&coin=0`,
+    ].map(src => `<iframe class="sq" src="${src}" allow="autoplay; fullscreen"></iframe>`).join('');
+  }
+  // where a screen sits inside this window (window coordinates)
+  function rectOf(s){
+    const chromeTop = outerHeight - innerHeight;      // title bar of the popup
+    return { x: s.left - screenX, y: s.top - screenY - chromeTop, w: s.width, h: s.height };
+  }
+  function place(el, r){
+    // keep it inside the window
+    const x = Math.max(0, r.x), y = Math.max(0, r.y);
+    const w = Math.max(0, Math.min(r.x + r.w, innerWidth) - x), h = Math.max(0, Math.min(r.y + r.h, innerHeight) - y);
+    Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+    return { w, h };
+  }
+  function layout(){
+    let lapR, projR;
+    const p = screensInfo && pick(screensInfo);
+    if (p){ lapR = rectOf(p.lap); projR = rectOf(p.proj); }
+    else {   // guess: laptop on the left half, projector on the right
+      const half = Math.round(innerWidth / 2);
+      lapR = { x: 0, y: 0, w: half, h: innerHeight }; projR = { x: half, y: 0, w: innerWidth - half, h: innerHeight };
+    }
+    const L = place(document.getElementById('lap'), lapR);
+    const k = document.getElementById('kiosk'); if (k){ k.style.width = L.w + 'px'; k.style.height = L.h + 'px'; }
+    const P = place(document.getElementById('proj'), projR);
+    const sq = Math.floor(Math.min(P.w / 3, P.h));
+    document.querySelectorAll('.sq').forEach(f => { f.style.width = sq + 'px'; f.style.height = sq + 'px'; });
+  }
+
+  if (inPopup){
+    document.getElementById('gate').remove();
+    buildParts(q.get('code') || '');
+    getScreens().then(d => { screensInfo = d; if (d) d.addEventListener('screenschange', layout); layout(); });
+    addEventListener('resize', layout);
+    // a window has no "moved" event: check its position now and then
+    let last = '';
+    setInterval(() => { const now = `${screenX},${screenY},${innerWidth},${innerHeight}`; if (now !== last){ last = now; layout(); } }, 1000);
+    layout();
+  } else {
+    const box = document.getElementById('code');
+    if (q.get('code')) box.value = q.get('code');
+    box.focus();
+    const go = () => { if (box.value.trim()) openSpan(box.value.trim()); };
+    document.getElementById('go').onclick = go;
+    box.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  }
+</script>
+</body>
+</html>
