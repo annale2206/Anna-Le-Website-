@@ -198,12 +198,16 @@
       if(d.error) console.warn('[collection]', d.error);
       const all = toEntries(d.films || []);
       // two collection screens: in the order the films were made, 1st → left, 2nd → right, 3rd → left…
-      const next = !SIDE ? all : all.slice().reverse()
-        .filter((e, i) => i % 2 === (SIDE === 'left' ? 0 : 1)).reverse();
+      // the wall shows only the newest WALL_MAX films (20 by default: 10 on each side screen).
+      // Older films are only hidden: they stay saved in storage. ?max=30 changes the number.
+      const WALL_MAX = Number(params.get('max')) || 20;
+      const next = (!SIDE ? all : all.slice().reverse()
+        .filter((e, i) => i % 2 === (SIDE === 'left' ? 0 : 1)).reverse())
+        .slice(0, SIDE ? Math.ceil(WALL_MAX / 2) : WALL_MAX);
       const byKey = new Map(next.map(e => [e.key, e]));
       const added = next.filter(e => !entries.some(o => o.key === e.key));
       entries = next;
-      // every film stays on screen, newest first (top-left)
+      // newest first (top-left)
       shown = next.map(e => e.key);
       render(firstLoad ? [] : added.map(e => e.key));
       showCount(all.length, !firstLoad && added.length > 0);    // the count is the whole collection, on both screens
