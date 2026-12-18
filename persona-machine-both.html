@@ -31,6 +31,18 @@
     letter-spacing:.14em; text-transform:uppercase; cursor:pointer; }
   #gate .hint{ font-size:12px; letter-spacing:.12em; text-transform:uppercase; opacity:.7; max-width:560px; line-height:1.7; }
   #msg{ color:#ffb86b; }
+  #adjBtn{ position:fixed; z-index:20; right:8px; top:8px; background:rgba(67,224,201,.18); color:#43e0c9; border:1px solid #43e0c9;
+    font:700 11px 'Space Mono', monospace; letter-spacing:.14em; text-transform:uppercase; padding:6px 10px; cursor:pointer; opacity:.5; }
+  #adjBtn:hover{ opacity:1; }
+  #adj{ position:fixed; inset:0; z-index:30; display:none; background:rgba(0,0,0,.35); font-family:'Space Mono', monospace; }
+  body.adjusting #adj{ display:block; }
+  .box{ position:absolute; border:3px dashed #43e0c9; background:rgba(67,224,201,.12); cursor:move; box-sizing:border-box;
+    color:#e8f0ee; font-size:18px; display:flex; align-items:center; justify-content:center; text-align:center; letter-spacing:.1em; }
+  .box .corner{ position:absolute; right:-10px; bottom:-10px; width:28px; height:28px; background:#43e0c9; cursor:nwse-resize; }
+  #adjBar{ position:fixed; left:50%; top:60px; transform:translateX(-50%); display:flex; gap:10px; z-index:31; flex-wrap:wrap; justify-content:center; }
+  #adjBar button{ background:#43e0c9; color:#0a0d10; border:0; padding:12px 18px; font:700 13px 'Space Mono', monospace; letter-spacing:.12em; text-transform:uppercase; cursor:pointer; }
+  #adjBar button.alt{ background:#1b2429; color:#c8d4d8; border:1px solid #43e0c9; }
+  #adjHelp{ position:fixed; left:50%; top:120px; transform:translateX(-50%); color:#e8f0ee; background:#0a0d10; padding:10px 14px; font-size:13px; line-height:1.6; max-width:640px; text-align:center; z-index:31; }
 </style>
 </head>
 <body>
@@ -44,6 +56,18 @@
 </div>
 <div class="part" id="lap"></div>
 <div class="part" id="proj"></div>
+<button id="adjBtn" style="display:none">adjust</button>
+<div id="adj">
+  <div id="adjBar">
+    <button id="fitWin" class="alt">1 · stretch window over both screens</button>
+    <button id="adjSave">save</button>
+    <button id="adjReset" class="alt">reset</button>
+  </div>
+  <div id="adjHelp">drag the box <b>LAPTOP</b> so it covers the laptop screen exactly, and the box <b>PROJECTOR</b> so it covers the projected wall.
+    drag inside a box to move it, drag its teal corner to resize. arrow keys nudge the last box you touched (shift = bigger steps). then press save.</div>
+  <div class="box" id="bLap">LAPTOP<div class="corner"></div></div>
+  <div class="box" id="bProj">PROJECTOR<div class="corner"></div></div>
+</div>
 <script>
   const q = new URLSearchParams(location.search);
   const inPopup = q.get('span') === '1';
@@ -105,10 +129,14 @@
     Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
     return { w, h };
   }
+  const SAVE_KEY = 'personaBothLayout';
+  function saved(){ try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
   function layout(){
     let lapR, projR;
+    const sv = saved();
     const p = screensInfo && pick(screensInfo);
-    if (p){ lapR = rectOf(p.lap); projR = rectOf(p.proj); }
+    if (sv && sv.lap && sv.proj){ lapR = sv.lap; projR = sv.proj; }
+    else if (p){ lapR = rectOf(p.lap); projR = rectOf(p.proj); }
     else {   // guess: laptop on the left half, projector on the right
       const half = Math.round(innerWidth / 2);
       lapR = { x: 0, y: 0, w: half, h: innerHeight }; projR = { x: half, y: 0, w: innerWidth - half, h: innerHeight };
@@ -118,6 +146,51 @@
     const P = place(document.getElementById('proj'), projR);
     const sq = Math.floor(Math.min(P.w / 3, P.h));
     document.querySelectorAll('.sq').forEach(f => { f.style.width = sq + 'px'; f.style.height = sq + 'px'; });
+    return { lapR, projR };
+  }
+
+  // ---------- adjust: two boxes she drags over the laptop screen and the projected wall ----------
+  let last = null;
+  function setBox(el, r){ Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); }
+  function boxRect(el){ return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }; }
+  function startAdjust(){
+    const now = layout();
+    setBox(document.getElementById('bLap'), now.lapR); setBox(document.getElementById('bProj'), now.projR);
+    document.body.classList.add('adjusting');
+  }
+  function dragify(el){
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault(); last = el; el.setPointerCapture(e.pointerId);
+      const resize = e.target.classList.contains('corner');
+      const r0 = boxRect(el), x0 = e.clientX, y0 = e.clientY;
+      const move = ev => {
+        const dx = ev.clientX - x0, dy = ev.clientY - y0;
+        setBox(el, resize ? { x: r0.x, y: r0.y, w: Math.max(80, r0.w + dx), h: Math.max(60, r0.h + dy) }
+                          : { x: r0.x + dx, y: r0.y + dy, w: r0.w, h: r0.h });
+      };
+      const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
+    });
+  }
+  addEventListener('keydown', e => {
+    if (!document.body.classList.contains('adjusting') || !last) return;
+    const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!k) return;
+    e.preventDefault();
+    const st = e.shiftKey ? 10 : 1, r = boxRect(last);
+    if (e.altKey) setBox(last, { x: r.x, y: r.y, w: r.w + k[0] * st, h: r.h + k[1] * st });
+    else setBox(last, { x: r.x + k[0] * st, y: r.y + k[1] * st, w: r.w, h: r.h });
+  });
+  // stretch this window over both screens (works because the page opened it)
+  async function fitWindow(){
+    const d = screensInfo || await getScreens(); screensInfo = d;
+    const p = d && pick(d);
+    if (!p){ alert('chrome did not say where the screens are. drag the window edges over both screens by hand.'); return; }
+    const left = Math.min(p.lap.left, p.proj.left), top = Math.min(p.lap.top, p.proj.top);
+    const right = Math.max(p.lap.left + p.lap.width, p.proj.left + p.proj.width);
+    const bottom = Math.max(p.lap.top + p.lap.height, p.proj.top + p.proj.height);
+    try { moveTo(left, top); resizeTo(right - left, bottom - top); } catch (e) {}
+    setTimeout(() => { localStorage.removeItem(SAVE_KEY); startAdjust(); }, 600);
   }
 
   if (inPopup){
@@ -125,6 +198,14 @@
     buildParts(q.get('code') || '');
     getScreens().then(d => { screensInfo = d; if (d) d.addEventListener('screenschange', layout); layout(); });
     addEventListener('resize', layout);
+    const ab = document.getElementById('adjBtn'); ab.style.display = 'block'; ab.onclick = startAdjust;
+    dragify(document.getElementById('bLap')); dragify(document.getElementById('bProj'));
+    document.getElementById('adjSave').onclick = () => {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ lap: boxRect(document.getElementById('bLap')), proj: boxRect(document.getElementById('bProj')) }));
+      document.body.classList.remove('adjusting'); layout();
+    };
+    document.getElementById('adjReset').onclick = () => { localStorage.removeItem(SAVE_KEY); startAdjust(); };
+    document.getElementById('fitWin').onclick = fitWindow;
     // a window has no "moved" event: check its position now and then
     let last = '';
     setInterval(() => { const now = `${screenX},${screenY},${innerWidth},${innerHeight}`; if (now !== last){ last = now; layout(); } }, 1000);
